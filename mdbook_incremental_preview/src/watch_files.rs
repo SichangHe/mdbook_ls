@@ -60,7 +60,10 @@ pub fn recv_changed_paths<P: AsRef<Path>>(
     std::iter::once(first_event)
         .chain(other_events)
         .filter_map(|maybe_events| match maybe_events {
-            Ok(events) => Some(events),
+            Ok(events) => {
+                trace!(len_events = events.len(), "Received events");
+                Some(events)
+            },
             Err(err) => {
                 warn!(?err, "Watching for changes");
                 None
@@ -79,4 +82,24 @@ pub fn recv_changed_paths<P: AsRef<Path>>(
             }
         })
         .collect()
+}
+
+pub fn debounce_event_paths<I: IntoIterator<Item = DebouncedEvent>, P: AsRef<Path>>(
+    events: I,
+    maybe_gitignore: &Option<(Gitignore, PathBuf)>,
+    book_root: P,
+) -> HashSet<PathBuf> {
+    let book_root = book_root.as_ref();
+    events.into_iter().filter_map( |event| {
+            let path = event.path;
+            // If we are watching files outside the current repository (via extra-watch-dirs), then they are definitionally
+            // ignored by gitignore. So we handle this case by including such files into the watched paths list.
+            match path.starts_with(book_root) {
+                true if matches!(
+                    maybe_gitignore, Some((ignore, ignore_root)) if is_ignored_file(ignore, ignore_root, &path)
+                ) => None,
+                _ => Some(path),
+            }
+        }
+        ).collect()
 }
