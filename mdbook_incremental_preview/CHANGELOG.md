@@ -14,7 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - *(patching)* use `PatchJoinSets`
 - *(patching)* `MDBookCore` to overtake&share preprocessing
 - *(rebuilding)* two-JoinSet to keep oldest+newest rebuilds;
-- Initial LSP implementation ([#3](https://github.com/SichangHe/mdbook_ls/pull/3))
 
 ### Other
 - reduce cloning w/ `Arc`
