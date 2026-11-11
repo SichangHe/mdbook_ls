@@ -131,4 +131,11 @@ mod tests {
         assert_eq!(content.matches("data-source-line=\"\"").count(), 2);
         assert!(content.contains("data-source-line=\"6\""));
     }
+
+    #[test]
+    fn url_path_encoding_escapes_reserved_bytes() {
+        assert_eq!(encode_url_path(Path::new("a-b_c.~/d.md")), "a-b_c.~/d.md");
+        assert_eq!(encode_url_path(Path::new("a b#?.md")), "a%20b%23%3F.md");
+        assert_eq!(encode_url_path(Path::new("é")), "%C3%A9");
+    }
 }

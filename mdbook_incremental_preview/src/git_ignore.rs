@@ -30,3 +30,23 @@ pub fn is_ignored_file(ignore: &Gitignore, ignore_root: &Path, path: &Path) -> b
         .matched_path_or_any_parents(&relative_path, relative_path.is_dir())
         .is_ignore()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gitignore_found_in_ancestor_and_applied() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().canonicalize().expect("canonicalize");
+        std::fs::write(root.join(".gitignore"), "*.tmp\nbuild/\n").expect("write");
+        let book = root.join("book");
+        std::fs::create_dir_all(book.join("build")).expect("mkdir");
+        assert_eq!(find_ignore_path(&book), Some(root.join(".gitignore")));
+        let (ignore, ignore_root) = maybe_make_gitignore(&book).expect("gitignore");
+        assert_eq!(ignore_root, root);
+        assert!(is_ignored_file(&ignore, &ignore_root, &book.join("x.tmp")));
+        assert!(is_ignored_file(&ignore, &ignore_root, &book.join("build/a.md")));
+        assert!(!is_ignored_file(&ignore, &ignore_root, &book.join("a.md")));
+    }
+}
