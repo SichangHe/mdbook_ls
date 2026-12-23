@@ -10,5 +10,6 @@
     - `{uri, position: {line, character}}`
     - preview actor sends source locations through a bounded channel
     - LSP client receives file URIs and opens the requested document
-- workspace roots come from workspace folder URIs, then `rootUri`, then current directory
+- workspace roots come from workspace folder URIs, then `rootUri`, then
+    current directory
     - file URIs are decoded through the URL library
