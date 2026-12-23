@@ -90,6 +90,15 @@ function tagLine({ file, line }, { name, nth }) {
   return tags[nth] ?? line;
 }
 
+/** What an agent needs to know of one dragged element. */
+function moveText({ what, tag, from, to, slide: [width, height], ...spot }) {
+  const at = sourceOf(spot);
+  if (!at) return null;
+  if (tag) at.line = tagLine(at, tag);
+  const file = path.relative(path.dirname(deck.entry), at.file);
+  return `In ${file} line ${at.line + 1} (slide ${spot.no}), move ${what} from x=${from.x} y=${from.y} to x=${to.x} y=${to.y}. It is ${to.width}×${to.height}; x and y are its top left corner on the ${width}×${height} px slide.`;
+}
+
 function plugin(match, client) {
   const files = { "/@mdlp/match.js": match, "/@mdlp/client.js": client };
   return {
@@ -118,13 +127,7 @@ function plugin(match, client) {
         clicked = sourceOf(spot);
         if (clicked) say({ type: "click", ...clicked });
       });
-      ws.on("mdlp:move", ({ what, tag, from, to, slide: [width, height], ...spot }, page) => {
-        const at = sourceOf(spot);
-        if (!at) return;
-        if (tag) at.line = tagLine(at, tag);
-        const file = path.relative(path.dirname(deck.entry), at.file);
-        page.send("mdlp:moved", `In ${file} line ${at.line + 1} (slide ${spot.no}), move ${what} from x=${from.x} y=${from.y} to x=${to.x} y=${to.y}. It is ${to.width}×${to.height}; x and y are its top left corner on the ${width}×${height} px slide.`);
-      });
+      ws.on("mdlp:move", (moves, page) => page.send("mdlp:moved", moves.map(moveText).filter(Boolean).join("\n")));
     },
   };
 }

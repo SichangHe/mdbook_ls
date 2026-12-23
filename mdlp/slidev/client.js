@@ -83,8 +83,8 @@ hot.on("vite:afterUpdate", ({ updates }) => {
 });
 addEventListener("resize", () => shown && reveal(shown));
 
-/** Elements shown away from where the source puts them: that place, and `translate` in their
- * `style` before (`inline`) and after (`dragged`) dragging. */
+/** Elements shown away from where the source puts them: that place, `translate` in their
+ * `style` before (`inline`) and after (`dragged`) dragging, and the `move` to tell an agent. */
 const moved = new Map();
 let isDragged = false;
 
@@ -150,12 +150,13 @@ addEventListener("pointerdown", (event) => {
   on("pointerup", () => {
     drag.abort();
     if (!isDragged) return;
-    moved.set(element, { ...source, dragged: element.style.translate });
     const { text, nodes } = readText(slide);
     const index = nodes.find(([, n]) => element.contains(n))?.[0] ?? null;
     const tag = component && tagOf(component, slide);
     const label = (element.innerText ?? element.textContent).trim().replace(/\s+/g, " ").slice(0, 60) || element.getAttribute("src") || "";
-    hot.send("mdlp:move", { no: +slide.dataset.slidevNo, text, index, tag, what: `<${tag?.name ?? element.tagName.toLowerCase()}> "${label}"`, from: { x: source.x, y: source.y }, to: slideBox(element, slide), slide: [slide.offsetWidth, slide.offsetHeight] });
+    const move = { no: +slide.dataset.slidevNo, text, index, tag, what: `<${tag?.name ?? element.tagName.toLowerCase()}> "${label}"`, from: { x: source.x, y: source.y }, to: slideBox(element, slide), slide: [slide.offsetWidth, slide.offsetHeight] };
+    moved.set(element, { ...source, dragged: element.style.translate, move });
+    hot.send("mdlp:move", Array.from(moved.values(), ({ move }) => move));
   });
 }, true);
 
@@ -164,7 +165,7 @@ hot.on("mdlp:moved", async (text) => {
   document.getElementById("mdlp-note")?.remove();
   const note = document.createElement("div");
   note.id = "mdlp-note";
-  note.style.cssText = "position:fixed;z-index:9999;left:1em;bottom:1em;max-width:90vw;padding:.5em .8em;background:#222;color:#fff;font:13px sans-serif;user-select:text";
+  note.style.cssText = "position:fixed;z-index:9999;left:1em;bottom:1em;max-width:90vw;padding:.5em .8em;background:#222;color:#fff;font:13px sans-serif;white-space:pre-line;user-select:text";
   note.textContent = `${isCopied ? "Copied" : "Copy this"} for an agent: ${text}`;
   document.body.append(note);
   if (isCopied) setTimeout(() => note.remove(), 6000);

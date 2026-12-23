@@ -147,6 +147,8 @@ try {
   const chart1 = await chartBox();
   check(Math.abs(chart1.left - chart0.left - 50) < 2 && Math.abs(chart1.top - chart0.top - 30) < 2, `dragging a chart moved it to ${chart1.left},${chart1.top} from ${chart0.left},${chart0.top}`);
   check(/slides\.md line 14 \(slide 1\), move <BarChart> "tiger 2" from/.test(chartNote), `chart note: ${chartNote}`);
+  const noteLines = chartNote?.split("\n") ?? [];
+  check(noteLines.length === 2 && noteLines[0].includes("Opening words zebra"), `the note lacks the drag before: ${chartNote}`);
 
   // an agent edits the file while it is open in the editor; then the element is dragged again
   const noteAt = (note) => note?.match(/from x=(-?\d+) y=(-?\d+)/)?.slice(1).map(Number);

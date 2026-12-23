@@ -28,7 +28,7 @@ Slidev decks (`mdlp/src/slides.rs`, `mdlp/slidev/`): 🧑 "I would like all the 
     - cursor on a later click step: steps forward until it shows
 - clicks on links and buttons keep working; Alt+click goes to their source
 - 🧑 "I can drag elements in slide dev output. ... Give some sort of position ... we'll have agents, uh, look at pixel information and. Fit it with some regular CSS."
-    - Alt+drag moves an element on screen only, and copies its text, source line, and old and new place in slide pixels, to paste to an agent
+    - Alt+drag moves an element on screen only, and copies its text, source line, and old and new place in slide pixels, to paste to an agent; all drags since the last edit are copied together, one line each
     - what one component draws, e.g. a chart, moves whole; Markdown inside a component's tag moves on its own
     - the agent writes regular CSS; any edit puts dragged elements back where the source has them
 - opening the deck with plain `slidev`, e.g. to present, has none of this
