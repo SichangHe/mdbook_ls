@@ -1,0 +1,11 @@
+[package]
+name = "mdlp"
+version = "0.0.1"
+description = "Markdown live preview in the browser with exact two-way sync; language server"
+edition = "2024"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+md_render = { path = "../md_render", version = "0.0.1" }
+serde_json.workspace = true

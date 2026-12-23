@@ -115,6 +115,34 @@ module path and call `require('mdbook_ls').setup()`.
 The module also registers `MDBookLSOpenPreview` and `MDBookLSStopPreview`.
 The browser sends reverse search through the language server to the editor.
 
+## 🤖 `mdlp`: live preview for any Markdown file
+
+Shows Markdown in the browser while you type, without saving and without mdBook.
+The preview follows the cursor to the exact character, and clicking the preview
+moves the cursor there. Hover over a link to see its target. See
+[how it works](docs/mdlp.md).
+
+Neovim 0.11+ with lazy.nvim; building needs Rust, `curl` and `tar`:
+
+```lua
+{
+    "SichangHe/mdbook_ls",
+    build = "cargo build --release -p mdlp",
+    cmd = { "MdlpPreview", "MdlpStop", "MdlpSync" },
+    config = function(plugin)
+        vim.opt.rtp:append(plugin.dir .. "/editors/nvim")
+        require("mdlp").setup({ cmd = { plugin.dir .. "/target/release/mdlp" } })
+    end,
+}
+```
+
+- `:MdlpPreview` opens the preview, `:MdlpStop` stops it,
+    `:MdlpSync [on|off]` toggles following the cursor.
+- In the browser, `[` and `]` go back and forward, and Alt+click on a link goes
+    to its source.
+- Options for `setup`: `css` (a stylesheet to add), `cursor_delay_ms`.
+- Without an editor: `mdlp FILE.md`. `MDLP_PORT` fixes the port.
+
 ## mdBook Incremental Preview
 
 mdBook-Incremental-Preview powers the live preview feature of mdBook-LS.

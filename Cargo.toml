@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "md_render", "mdbook_incremental_preview"]
+members = [".", "md_render", "mdlp", "mdbook_incremental_preview"]
 
 [workspace.package]
 edition = "2021"
