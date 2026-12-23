@@ -1,5 +1,6 @@
 /** End-to-end test of Slidev decks with real Neovim, mdlp, Slidev and Chrome.
- * Needs `npm install` in `mdlp/test` and `mdlp/test/deck`; the deck's files are restored after. */
+ * Usage: node mdlp/test/slides.mjs [SLIDES.md]; another deck only gets the word checks, unedited.
+ * Needs `npm install` in `mdlp/test` and `mdlp/test/deck`; the test deck's file is restored after. */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,7 +8,7 @@ import { chromium } from "playwright-core";
 import { CHROME, check, finish, startNvim, waitFor } from "./nvim.mjs";
 
 const deck = path.join(import.meta.dirname, "deck");
-const file = path.join(deck, "slides.md");
+const file = process.argv[2] ? path.resolve(process.argv[2]) : path.join(deck, "slides.md");
 const source = fs.readFileSync(file, "utf8");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mdlp-slides-"));
 const { lua, run, cursor, move, kill } = await startNvim(tmp, file);
@@ -26,7 +27,7 @@ try {
   page.setDefaultTimeout(20000);
   page.on("pageerror", (e) => check(false, `page error: ${e.message}`));
   await page.goto(url);
-  await page.waitForFunction(() => document.querySelector("#slideshow")?.innerText.includes("zebra"));
+  await page.waitForFunction(() => document.querySelector("#slideshow")?.innerText.trim());
 
   /** Visible text after the marker, by the browser's own hit testing. */
   const afterMarker = () => page.evaluate(() => {
@@ -34,6 +35,33 @@ try {
     const c = r && document.caretPositionFromPoint(r.left + 1, r.top + r.height / 2);
     return c?.offsetNode?.textContent.slice(c.offset, c.offset + 30) ?? null;
   });
+  if (process.argv[2]) {
+    // words shown once, in order: moving to each from the editor, then clicking the same spot
+    const text = source.replace(/<!--[\s\S]*?-->|<\/?[a-zA-Z][^<>]*>|^---\n[\s\S]*?\n---$/gm, (hidden) => hidden.replace(/[^\n]/g, " "));
+    const words = [...new Set(text.match(/(?<![\w"'./=-])[A-Za-z]{5,}(?![\w"'/=-])/g))].filter((w) => source.split(w).length === 2);
+    const samples = words.filter((_, i) => i % Math.ceil(words.length / 40) === 0);
+    let nForward = 0, nReverse = 0;
+    for (const word of samples) {
+      const { line, column } = at(source, word);
+      run(`require("mdlp").sync = true`);
+      move(line, column + 2);
+      const ok = await waitFor(async () => (await afterMarker())?.startsWith(word.slice(2)), 1500);
+      if (!ok) { console.log(`  cursor on "${word}" (line ${line}): ${page.url()} shows "${await afterMarker()}"`); continue; }
+      nForward++;
+      const r = await page.evaluate(() => document.getElementById("mdlp-marker").getBoundingClientRect().toJSON());
+      run(`require("mdlp").sync = false; vim.api.nvim_win_set_cursor(0, {1, 0})`);
+      await page.keyboard.down("Alt");
+      await page.mouse.click(r.left + 1, r.top + r.height / 2);
+      await page.keyboard.up("Alt");
+      if (await waitFor(() => { const c = cursor(); return c[0] === line && c[1] === column + 2; }, 1000)) nReverse++;
+      else console.log(`  click in "${word}" at ${line}:${column + 2} went to ${cursor()}`);
+    }
+    if (process.env.MDLP_SHOT) await page.screenshot({ path: process.env.MDLP_SHOT });
+    await browser.close();
+    kill();
+    check(nForward === samples.length && nReverse === samples.length, "not every word is exact");
+    finish(`${samples.length} words: ${nForward} exact from the editor, ${nReverse} exact from clicks`);
+  }
   const words = [["walrus", 1], ["zebra", 1], ["giraffe", 2], ["penguin", 2], ["octopus", 2], ["kangaroo", 2], ["flamingo", 3], ["armadillo", 3], ["crocodile", 3]];
   for (const [word, no] of words) {
     const { line, column } = at(source, word);
@@ -101,7 +129,7 @@ try {
 } finally {
   await browser?.close();
   kill();
-  fs.writeFileSync(file, source);
+  if (!process.argv[2]) fs.writeFileSync(file, source);
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 finish(summary);

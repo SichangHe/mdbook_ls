@@ -18,11 +18,11 @@ Language server that shows any Markdown file in the browser, in sync both ways; 
 
 Slidev decks (`mdlp/src/slides.rs`, `mdlp/slidev/`): 🧑 "I would like all the preview stuff we have to have bidirectional synchronization. ... This would include slidev, Markdown, and so on"
 - `:MdlpPreview` in a deck starts the deck's own installed Slidev with one more Vite plugin; the deck needs no change
-    - `deck_of` decides which deck a file belongs to: a file with `theme:` in its front matter, else the closest `slides.md`; READMEs are plain Markdown
+    - `deck_of` decides which deck a file belongs to: a `slides.md`, a file with `theme:` in its front matter, or a file they import; notes beside a deck are plain Markdown
     - `mdlp` ↔ `serve.js` (Node): JSON lines; `serve.js` ↔ `client.js` (page): Vite's own websocket
 - unsaved text: the plugin replaces what Slidev reads on a change; settings read only at startup restart Slidev on the same port
 - positions: `match.js` matches 40 letters around the spot between the slide's source lines and its rendered text, since Slidev rewrites Markdown too much to track positions
-    - ties go to the place nearest in proportion; in formulas, the nearest text around
+    - ties go to the place nearest in proportion; in formulas and component attributes, the nearest text around
     - cursor on a later click step: steps forward until it shows
 - clicks on links and buttons keep working; Alt+click goes to their source
 - opening the deck with plain `slidev`, e.g. to present, has none of this
@@ -36,5 +36,6 @@ Slidev decks (`mdlp/src/slides.rs`, `mdlp/slidev/`): 🧑 "I would like all the 
 
 test: `cd mdlp/test && npm install`, `cargo build -p mdlp`, then `node mdlp/test/e2e.mjs [FILE.md]`: real Neovim and Chrome; exact cursor and clicks, typing delay, popups, file access
 - a real document as `FILE.md` must pass too
+- Slidev: `npm install` in `mdlp/test/deck`, then `node mdlp/test/slides.mjs [SLIDES.md]`; passes on Slidev 52 and 53
 
 not yet: `{{#include}}`, images changing on disk, editors other than Neovim

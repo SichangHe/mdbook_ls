@@ -15,7 +15,7 @@ const say = (msg) => output(`${JSON.stringify(msg)}\n`);
 process.stdout.write = process.stderr.write.bind(process.stderr);
 /** Unsaved text of files open in the editor. */
 const texts = new Map();
-let deck = null, server = null, options = null, cursor = null, isRestarting = false;
+let deck = null, server = null, options = null, cursor = null, clicked = null, isRestarting = false;
 
 /** The slide of file `file` that has line `line`, with its source text from its first line. */
 function slideAt(file, line) {
@@ -35,7 +35,7 @@ function sendCursor() {
   if (!slide) return;
   const n = line - slide.start;
   const index = n < 0 ? 0 : slide.lines.slice(0, n).reduce((sum, l) => sum + l.length + 1, 0) + column;
-  server.ws.send("mdlp:reveal", { no: slide.no, source: slide.lines.join("\n"), index });
+  server.ws.send("mdlp:reveal", { no: slide.no, source: slide.lines.join("\n"), index, isClick: clicked?.file === file && clicked.line === line && clicked.column === column });
 }
 
 function plugin(match, client) {
@@ -45,7 +45,8 @@ function plugin(match, client) {
     enforce: "pre",
     resolveId: (id) => (id in files ? id : null),
     load: (id) => files[id] ?? null,
-    transformIndexHtml: () => [{ tag: "script", attrs: { type: "module", src: "/@mdlp/client.js" }, injectTo: "body" }],
+    // not `transformIndexHtml`, which Slidev 52 does not run
+    transform: (code, id) => (/\/client\/main\.ts(\?|$)/.test(id) ? `${code}\nimport("/@mdlp/client.js");` : null),
     // runs before Slidev's own handler, which reads the text through `ctx.read`
     handleHotUpdate(ctx) {
       const text = texts.get(path.resolve(ctx.file));
@@ -59,7 +60,8 @@ function plugin(match, client) {
         if (!slide) return;
         const content = slide.lines.join("\n");
         const before = content.slice(0, deck.transfer(deck.letters(text, false), deck.letters(content, true), index) ?? 0).split("\n");
-        say({ type: "click", file: slide.file, line: slide.start + before.length - 1, column: before.at(-1).length });
+        clicked = { file: slide.file, line: slide.start + before.length - 1, column: before.at(-1).length };
+        say({ type: "click", ...clicked });
       });
     },
   };

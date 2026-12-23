@@ -19,36 +19,44 @@ pub struct Slides {
     input: ChildStdin,
 }
 
-/// The deck that Markdown file `file` belongs to: the file itself if it sets a `theme`, else the
-/// closest `slides.md` above it, else itself if it starts with front matter. `None` where Slidev
-/// is not installed.
+/// The deck that Markdown file `file` belongs to: itself if its front matter sets a `theme` or it
+/// is a `slides.md`, else a `slides.md` in a folder above that imports it. `None` for others, e.g.
+/// notes beside a deck, and where Slidev is not installed.
 pub fn deck_of(file: &Path, text: &str) -> Option<PathBuf> {
     let project = file
         .ancestors()
         .skip(1)
         .find(|dir| dir.join("node_modules/@slidev/cli/package.json").is_file())?;
     let mut lines = text.lines();
-    let has_front_matter = lines.next().is_some_and(|line| line.trim_end() == "---");
-    let has_theme = has_front_matter
+    let has_theme = lines.next().is_some_and(|line| line.trim_end() == "---")
         && lines
             .take_while(|line| line.trim_end() != "---")
             .any(|line| line.starts_with("theme:"));
-    if has_theme {
+    if has_theme || file.file_name().is_some_and(|name| name == "slides.md") {
         return Some(file.to_path_buf());
-    }
-    // a README beside a deck is not one of its slides
-    let is_plain = file
-        .file_stem()
-        .is_some_and(|stem| stem.eq_ignore_ascii_case("readme"));
-    if is_plain {
-        return None;
     }
     file.ancestors()
         .skip(1)
         .take_while(|dir| dir.starts_with(project))
         .map(|dir| dir.join("slides.md"))
-        .find(|slides| slides.is_file())
-        .or(has_front_matter.then(|| file.to_path_buf()))
+        .find(|slides| imports(slides, file, &mut Vec::new()))
+}
+
+/// Whether slides in `from` import `file` with `src:`, directly or through other files.
+fn imports(from: &Path, file: &Path, seen: &mut Vec<PathBuf>) -> bool {
+    let (Some(dir), Ok(text)) = (from.parent(), std::fs::read_to_string(from)) else {
+        return false;
+    };
+    seen.push(from.to_path_buf());
+    text.lines()
+        .filter_map(|line| line.strip_prefix("src:"))
+        .any(|src| {
+            // `#2-3` picks slides of the file
+            let src = src.trim().trim_matches(['"', '\'']);
+            let src = src.split('#').next().unwrap_or(src);
+            let target = crate::text::canonical(&dir.join(src.trim_start_matches('/')));
+            target == file || (!seen.contains(&target) && imports(&target, file, seen))
+        })
 }
 
 impl Slides {
@@ -118,5 +126,22 @@ impl Drop for Slides {
         // both fail only if node already exited
         let _ = self.process.kill();
         let _ = self.process.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_imported_files_are_slides() {
+        let deck = Path::new(env!("CARGO_MANIFEST_DIR")).join("test/deck");
+        let slides = deck.join("slides.md");
+        assert!(imports(
+            &slides,
+            &deck.join("pages/more.md"),
+            &mut Vec::new()
+        ));
+        assert!(!imports(&slides, &deck.join("notes.md"), &mut Vec::new()));
     }
 }

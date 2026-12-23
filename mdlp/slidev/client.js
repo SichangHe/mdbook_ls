@@ -40,8 +40,10 @@ const nextFrame = () => new Promise(requestAnimationFrame);
 
 async function reveal({ no, source, index }) {
   const turn = ++nTurn;
+  // Slidev may still be starting
+  for (let i = 0; i < 600 && !globalThis.__slidev__?.nav; i++) await nextFrame();
   const { nav } = globalThis.__slidev__ ?? {};
-  if (!nav) return;
+  if (!nav || turn !== nTurn) return;
   if (nav.currentSlideNo !== no) {
     removeMarker();
     await nav.go(no);
@@ -67,7 +69,8 @@ async function reveal({ no, source, index }) {
 
 hot.on("mdlp:reveal", (spot) => {
   shown = spot;
-  reveal(spot);
+  // the editor answering a click must not bring back a slide the viewer has left
+  if (!spot.isClick || globalThis.__slidev__?.nav.currentSlideNo === spot.no) reveal(spot);
 });
 hot.on("vite:afterUpdate", () => setTimeout(() => shown && reveal(shown), 50));
 addEventListener("resize", () => shown && reveal(shown));

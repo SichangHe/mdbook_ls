@@ -17,7 +17,7 @@ const file = path.join(dir, "main.md");
 if (process.argv[2]) fs.copyFileSync(process.argv[2], file);
 else fs.writeFileSync(file, `${fixture}\n${filler}`);
 fs.writeFileSync(path.join(dir, "other.md"), "# Other\n\nfirst\n\n## Second\n\nsecond-section-text\n");
-fs.copyFileSync(path.join(REPO, "mdlp/test/pixel.png"), path.join(dir, "image.png"));
+fs.writeFileSync(path.join(dir, "image.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64"));
 fs.writeFileSync(path.join(tmp, "secret.txt"), "secret");
 
 const { lua, run, cursor, move, kill } = await startNvim(tmp, file);
