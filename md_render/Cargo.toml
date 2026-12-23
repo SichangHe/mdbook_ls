@@ -1,0 +1,13 @@
+[package]
+name = "md_render"
+version = "0.0.1"
+description = "Render Markdown like mdBook with KaTeX, optionally keeping exact source positions."
+edition = "2024"
+license = "MIT AND MPL-2.0"
+repository.workspace = true
+
+[dependencies]
+ego-tree = "0.11"
+html5ever = "0.39"
+katex = { package = "katex-rs", version = "0.3.0" }
+pulldown-cmark = { version = "0.13.4", default-features = false }
