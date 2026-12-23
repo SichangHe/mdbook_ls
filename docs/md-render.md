@@ -5,6 +5,8 @@ Markdown text in, HTML blocks out; used by the live preview and the website gene
 - target: same page body as mdBook 0.5.4 with mdbook-katex (`output = "html"`, `include-src`)
     - `tree.rs`, `serialize.rs`, `tokenizer.rs`, `admonitions.rs` are adapted from mdBook, MPL-2.0; the rest is MIT
     - deliberate difference: `$...$` cannot span paragraphs or list items, except inside `\begin...\end`, so two prices no longer make a red KaTeX error
+    - nor end at a `$` followed by a digit, or by a letter, `_` or `{` with a space before: `$5 and $10`, `$HOME or $PATH`; unlike in Pandoc, `$a ⇒ $` stays a formula, since the human's notes have these
+    - YAML front matter is hidden
     - left out: `{{#include}}`, playground, Font Awesome, hidden lines except in Rust
     - known harmless differences: KaTeX SVG attributes keep their case and come in random order (katex-rs uses a hash map)
 - flow: `math::extract` → pulldown-cmark → `tree::build` → `serialize::serialize`

@@ -142,6 +142,15 @@ try {
   check(fs.readFileSync(file, "utf8") === source, "the preview needed a save");
   check(Math.abs((await boxOf()).left - box.left) < 2, "a dragged element stays moved after an edit");
 
+  // an edit right after another that redraws every slide
+  for (const gap of [6, 12, 25]) {
+    const lines = source.split("\n");
+    run(`vim.api.nvim_buf_set_lines(0, 1, 2, false, {"theme: [default"})`);
+    await new Promise((done) => setTimeout(done, 1000));
+    run(`vim.api.nvim_buf_set_lines(0, 1, 2, false, {"${lines[1]}"}); vim.defer_fn(function() vim.api.nvim_buf_set_lines(0, ${line - 1}, ${line}, false, {"after${gap}ms words zebra with *emphasis walrus*"}) end, ${gap})`);
+    check(await waitFor(() => page.evaluate((w) => document.querySelector("#slideshow").innerText.includes(w), `after${gap}ms`), 3000), `edit ${gap} ms after another not shown`);
+  }
+
   // a slide in another file, both ways
   const other = path.join(deck, "pages/more.md"), otherText = fs.readFileSync(other, "utf8");
   run(`vim.cmd("edit! ${other}")`);

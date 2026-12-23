@@ -75,6 +75,7 @@ hot.on("mdlp:reveal", (spot) => {
 hot.on("vite:afterUpdate", ({ updates }) => {
   // UnoCSS keeps sending these on some pages, though nothing changed
   if (updates.every(({ path }) => path.includes("/__uno"))) return;
+  hot.send("mdlp:loaded", {});
   for (const element of moved) element.style.translate = "";
   moved.clear();
   setTimeout(() => shown && reveal(shown), 50);

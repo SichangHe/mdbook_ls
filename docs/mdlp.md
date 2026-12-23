@@ -20,7 +20,8 @@ Slidev decks (`mdlp/src/slides.rs`, `mdlp/slidev/`): 🧑 "I would like all the 
 - `:MdlpPreview` in a deck starts the deck's own installed Slidev with one more Vite plugin; the deck needs no change
     - `deck_of` decides which deck a file belongs to: a `slides.md`, a file with `theme:` in its front matter, or a file they import; notes beside a deck are plain Markdown
     - `mdlp` ↔ `serve.js` (Node): JSON lines; `serve.js` ↔ `client.js` (page): Vite's own websocket
-- unsaved text: the plugin replaces what Slidev reads on a change; settings read only at startup restart Slidev on the same port
+- unsaved text: the plugin replaces what Slidev reads on a change; settings read only at startup restart Slidev on the same port, once saved
+    - `serve.js` passes on a change only once the page has loaded the one before, else Vite can keep a slide's old text
 - positions: `match.js` matches 40 letters around the spot between the slide's source lines and its rendered text, since Slidev rewrites Markdown too much to track positions
     - ties go to the place nearest in proportion; in formulas and component attributes, the nearest text around
     - cursor on a later click step: steps forward until it shows

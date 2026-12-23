@@ -21,6 +21,8 @@ fs.writeFileSync(path.join(dir, "other.md"), "# Other\n\nfirst\n\n## Second\n\ns
 fs.writeFileSync(path.join(dir, "image.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64"));
 fs.writeFileSync(path.join(dir, "ran.js"), "parent.ran = true;");
 fs.writeFileSync(path.join(dir, "frame.md"), '[to other](other.md)\n\n<iframe srcdoc="<script src=/view/ran.js></script><p>framed</p>"></iframe>\n');
+const code = Array.from({ length: 120 }, (_, i) => i % 3 === 2 ? "" : i % 3 ? `    return ${i}` : `def f${i}():`);
+fs.writeFileSync(path.join(dir, "code.md"), ["# Code", "", "```python", ...code, "```", ""].join("\n"));
 fs.symlinkSync("../.git", path.join(dir, "plain"));
 fs.writeFileSync(path.join(tmp, "secret.txt"), "secret");
 
@@ -148,6 +150,30 @@ try {
   await page.waitForSelector("text=second-section-text");
   await new Promise((done) => setTimeout(done, 500));
   check(page.url().endsWith("other.md"), `following a link went back to ${page.url()}`);
+  await page.goto(`${base}/view/docs/none.md`);
+  check(await waitFor(() => page.evaluate(() => document.getElementById("status").textContent === "no such file"), 2000), "a missing file is not reported");
+  check((await (await fetch(`${base}/view/docs`)).text()).includes("is a folder"), "a folder is not reported");
+  // the marker is on the cursor's line at both ends of each line of code, empty ones too
+  run(`vim.cmd("MdlpSync on"); vim.cmd.edit("${dir}/code.md")`);
+  await waitFor(() => page.url().endsWith("code.md"), 2000);
+  await page.waitForSelector(".hljs-keyword");
+  const missed = [];
+  for (let i = 0; i < code.length; i += 1) {
+    for (const column of new Set([0, code[i].length])) {
+      move(i + 4, column);
+      const isOn = await waitFor(() => page.evaluate((i) => {
+        const marker = document.getElementById("marker")?.getBoundingClientRect(), el = document.querySelector("pre > code");
+        const style = getComputedStyle(el), lineHeight = (el.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / 120;
+        const top = el.getBoundingClientRect().top + parseFloat(style.paddingTop);
+        return marker && Math.floor((marker.top + marker.height / 2 - top) / lineHeight) === i && marker.top >= 0 && marker.bottom <= innerHeight;
+      }, i), 500);
+      if (!isOn) missed.push(`${i}:${column}`);
+    }
+  }
+  check(!missed.length, `cursor in code is off at ${missed.length} places: ${missed.slice(0, 8)}`);
+  // a new note, named only after its filetype is set
+  run(`vim.g.mdlp_url = nil; vim.cmd("enew"); vim.bo.filetype = "markdown"; vim.api.nvim_buf_set_lines(0, 0, -1, false, {"newnote"}); vim.cmd("silent write ${dir}/new.md"); vim.cmd("MdlpPreview")`);
+  check((await waitFor(() => lua("vim.g.mdlp_url"), 3000))?.endsWith("new.md"), "no preview of a new note");
   const get = async (p, headers = {}) => (await fetch(base + p, { headers })).status;
   check(await get("/view/secret.txt") === 200, "project file is not served");
   check(await get("/view/.git/config") === 404, "hidden file is served");

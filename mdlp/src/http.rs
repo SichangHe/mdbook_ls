@@ -223,6 +223,20 @@ fn handle(
     }
     match std::fs::read(&file) {
         Ok(body) => respond(&mut s, "200 OK", content_type(&file), &body),
-        Err(_) => not_found(&mut s),
+        Err(_) => {
+            let reason = if file.is_dir() {
+                "is a folder"
+            } else {
+                "cannot be read"
+            };
+            let name = text::percent_decode(path.trim_start_matches("/view/"));
+            let message = format!("{name} {reason}");
+            respond(
+                &mut s,
+                "404 Not Found",
+                "text/plain; charset=utf-8",
+                message.as_bytes(),
+            )
+        }
     }
 }

@@ -62,7 +62,8 @@ function textPosition(el, n) {
   let node = null;
   while (walker.nextNode()) {
     node = walker.currentNode;
-    if (n <= node.length) return [node, n];
+    // after a line break, the next text shows the place; this one has no box there
+    if (n < node.length || (n === node.length && !node.data.endsWith("\n"))) return [node, n];
     n -= node.length;
   }
   return node && [node, node.length];
@@ -112,8 +113,13 @@ function mark(at, follow) {
   if (place.caret) {
     const range = document.createRange();
     range.setStart(...place.caret);
-    // a collapsed range at a line's start can have no box; the element's is close enough
-    const box = range.getClientRects()[0] ?? range.getBoundingClientRect();
+    let box = range.getClientRects()[0] ?? range.getBoundingClientRect();
+    const [node, n] = place.caret;
+    // an empty place can have no box, e.g. on an empty line of code: use its line break's
+    if (!box.height && n < node.length) {
+      range.setEnd(node, n + 1);
+      box = range.getClientRects()[0] ?? box;
+    }
     rect = box.height ? box : { left: rect.left, top: rect.top, bottom: rect.top + 20, height: 20, width: 2 };
   }
   const marker = document.createElement("div");
@@ -260,7 +266,10 @@ events.onopen = () => { status.textContent = ""; };
 events.onerror = () => { status.textContent = "disconnected"; };
 events.onmessage = ({ data }) => {
   const event = JSON.parse(data);
-  if (event.type === "update") update(event);
+  if (event.type === "update") {
+    status.textContent = "";
+    update(event);
+  } else if (event.type === "missing") status.textContent = "no such file";
   else if (event.type === "go") location.assign(event.url);
   else {
     cursor = event.at;

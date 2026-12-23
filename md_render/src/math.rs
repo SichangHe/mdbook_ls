@@ -110,8 +110,8 @@ pub fn extract(source: &str, cache: &mut MathCache) -> Extracted {
         formulas: Vec::new(),
         stretches: Vec::new(),
     };
-    let mut done = 0;
-    for (range, display) in scan(source) {
+    let mut done = front_matter_len(source);
+    for (range, display) in scan(source, done) {
         let n_delimiter = if display { 2 } else { 1 };
         let tex = &source[range.start + n_delimiter..range.end - n_delimiter];
         // like mdbook-katex, leave what KaTeX rejects as Markdown: often prose between two prices
@@ -134,14 +134,33 @@ pub fn extract(source: &str, cache: &mut MathCache) -> Extracted {
     out
 }
 
-/// Formulas in `text`: their range with delimiters, and whether they are display math.
+/// Bytes of YAML front matter, which is not shown: from a first line `---` to the next one, with a
+/// `key:` right after the first, so that a rule and a heading stay.
+fn front_matter_len(source: &str) -> usize {
+    let mut lines = source.split_inclusive('\n');
+    let first = lines.next().unwrap_or_default();
+    let mut len = first.len();
+    for (n, line) in lines.enumerate() {
+        len += line.len();
+        if first.trim_end() != "---" || (n == 0 && !line.contains(':')) {
+            return 0;
+        }
+        if n > 0 && matches!(line.trim_end(), "---" | "...") {
+            return len;
+        }
+    }
+    0
+}
+
+/// Formulas in `text` from `start`: their range with delimiters, and whether they are display math.
 /// Follows mdbook-katex's scanner: `\` escapes one byte, code between equal runs of backticks is
 /// skipped, and an unclosed delimiter or code span ends the scan. Unlike it, but like TeX,
-/// `$...$` cannot span paragraphs or list items, except inside an environment: two prices are not a formula.
-fn scan(text: &str) -> Vec<(Range<usize>, bool)> {
+/// `$...$` cannot span paragraphs or list items, except inside an environment, and cannot end at a
+/// `$` that starts a price or variable: two of these are not a formula.
+fn scan(text: &str, start: usize) -> Vec<(Range<usize>, bool)> {
     let bytes = text.as_bytes();
     let mut found = Vec::new();
-    let mut at = 0;
+    let mut at = start;
     while at < bytes.len() {
         match bytes[at] {
             b'$' => {
@@ -149,7 +168,13 @@ fn scan(text: &str) -> Vec<(Range<usize>, bool)> {
                 let Some(end) = math_end(text, at, display) else {
                     break;
                 };
-                if !display && spans_paragraphs(&text[at..end]) {
+                // `$5 and $10`, `$HOME or $PATH`; `$a ⇒ $` is a formula
+                let opens_next = bytes.get(end).is_some_and(|&next| {
+                    next.is_ascii_digit()
+                        || bytes[end - 2].is_ascii_whitespace()
+                            && (next.is_ascii_alphabetic() || b"_{".contains(&next))
+                });
+                if !display && (opens_next || spans_paragraphs(&text[at..end])) {
                     at += 1;
                     continue;
                 }

@@ -15,7 +15,33 @@ const say = (msg) => output(`${JSON.stringify(msg)}\n`);
 process.stdout.write = process.stderr.write.bind(process.stderr);
 /** Unsaved text of files open in the editor. */
 const texts = new Map();
-let deck = null, server = null, options = null, cursor = null, clicked = null, isRestarting = false;
+let deck = null, server = null, options = null, cursor = null, clicked = null, isRestarting = false, isUpdating = false, isCursorWaiting = false;
+/** Ends the wait for the page to load an update. */
+let onLoaded = () => {};
+/** Longest such wait, in case the page is gone or Slidev failed; its first compile is slow. */
+const MAX_LOAD_MS = 3000;
+/** Files to show again. */
+const changed = new Set();
+
+/** Shows changed files, each once the page has loaded the one before. Vite dates a change by its
+ * start, so a slide the page loads before Slidev has applied the change passes as newer, and stays. */
+async function update() {
+  if (isUpdating) return;
+  isUpdating = true;
+  while (server && changed.size) {
+    const [file] = changed;
+    changed.delete(file);
+    if (!Object.keys(options.data.markdownFiles).some((f) => path.resolve(f) === file)) continue;
+    const loaded = new Promise((resolve) => {
+      onLoaded = resolve;
+      setTimeout(resolve, MAX_LOAD_MS);
+    });
+    server.watcher.emit("change", file);
+    await loaded;
+  }
+  isUpdating = false;
+  if (isCursorWaiting) sendCursor();
+}
 
 /** The slide of file `file` that has line `line`, with its source text from its first line. */
 function slideAt(file, line) {
@@ -30,6 +56,9 @@ function slideAt(file, line) {
 }
 
 function sendCursor() {
+  // it may be in a slide that is not there yet
+  isCursorWaiting = isUpdating;
+  if (isUpdating) return;
   const { file, line, column } = cursor ?? {};
   const slide = server && file && slideAt(file, line);
   if (!slide) return;
@@ -72,6 +101,7 @@ function plugin(match, client) {
         res.end();
       });
       ws.on("mdlp:ready", sendCursor);
+      ws.on("mdlp:loaded", () => onLoaded());
       ws.on("mdlp:click", (spot) => {
         clicked = sourceOf(spot);
         if (clicked) say({ type: "click", ...clicked });
@@ -86,14 +116,23 @@ function plugin(match, client) {
   };
 }
 
-async function loadData(changed) {
+/** Ends the wait when a change updates nothing on a page; runs after Slidev's own handler. */
+const afterSlidev = {
+  name: "mdlp:after",
+  enforce: "post",
+  handleHotUpdate({ modules, server }) {
+    if (!modules.length || !server.ws.clients.size) onLoaded();
+  },
+};
+
+async function loadData(changedOnDisk) {
   const { slidev, entry } = deck;
   const unsaved = {};
   for (const file of Object.keys(options.data.markdownFiles)) {
     const text = texts.get(path.resolve(file));
     if (text !== undefined) unsaved[file] = text;
   }
-  const loaded = await slidev.parser.load(options, entry, { ...changed, ...unsaved }, "dev");
+  const loaded = await slidev.parser.load(options, entry, { ...changedOnDisk, ...unsaved }, "dev");
   const { themeMeta } = options.data;
   const data = { ...loaded, themeMeta, config: slidev.parser.resolveConfig(loaded.headmatter, themeMeta, entry) };
   const same = (field) => JSON.stringify(data.config[field]) === JSON.stringify(options.data.config[field]);
@@ -112,12 +151,13 @@ async function loadData(changed) {
 async function start() {
   const { slidev, entry, match, client, port } = deck;
   options = await slidev.resolveOptions({ entry }, "dev");
-  const viteOptions = { server: { host: "127.0.0.1", port }, logLevel: "warn", plugins: [plugin(match, client)] };
+  const viteOptions = { server: { host: "127.0.0.1", port }, logLevel: "warn", plugins: [plugin(match, client), afterSlidev] };
   server = await slidev.createServer(options, viteOptions, { onRestart: restart, loadData });
   await server.listen();
   // keep the address after a restart, so open pages reconnect
   deck.port = server.httpServer.address().port;
-  for (const file of texts.keys()) server.watcher.emit("change", file);
+  for (const file of texts.keys()) changed.add(file);
+  update();
 }
 
 async function restart() {
@@ -148,7 +188,8 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (msg.type === "text") {
     if (msg.text === null) texts.delete(msg.file);
     else texts.set(msg.file, msg.text);
-    server?.watcher.emit("change", msg.file);
+    changed.add(msg.file);
+    update();
   } else {
     cursor = msg;
     sendCursor();

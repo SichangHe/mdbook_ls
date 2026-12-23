@@ -188,6 +188,10 @@ impl Server {
                 let mut viewer = Viewer { doc, stream };
                 let blocks = &self.docs[&viewer.doc].blocks;
                 let mut is_live = viewer.send(&update_event(&[], blocks));
+                let doc = &self.docs[&viewer.doc];
+                if !doc.is_open && doc.modified.is_none() {
+                    is_live &= viewer.send(&json!({ "type": "missing" }));
+                }
                 // only the cursor moving brings viewers to its document: this one may follow a link
                 if let Some((path, at)) = self.cursor_byte()
                     && path == viewer.doc

@@ -112,9 +112,29 @@ fn positions_point_at_the_text_shown() {
 }
 
 #[test]
+fn front_matter_is_hidden() {
+    let html = |source: &str| render(source, &Options::default(), &mut MathCache::default()).html();
+    assert_eq!(html("---\ntitle: a\ncost: $5\n---\n\nb\n"), html("b\n"));
+    assert_eq!(html("---\r\ntitle: a\r\n---\r\nb\n"), html("b\n"));
+    let shown = html("---\nTitle\n---\nb\n");
+    assert!(shown.contains("<hr") && shown.contains("Title"));
+    assert!(html("---\na: b\n").contains("a: b"));
+}
+
+#[test]
 fn hidden_and_literal_math() {
     let html = |source: &str| render(source, &Options::default(), &mut MathCache::default()).html();
     assert!(html("    a $x$ b\n").contains("a $x$ b"));
+    for prose in ["costs $5 and $10 today", "$HOME or $PATH", "$5-$10"] {
+        assert!(!html(prose).contains("katex"), "{prose}");
+    }
+    assert!(html("$a ⇒ $ b").contains("\"katex\""));
+    assert!(
+        html("costs $5 and $10, so $x$")
+            .matches("\"katex\"")
+            .count()
+            == 1
+    );
     // looks like a placeholder, but is not one
     assert!(html("$x$\n\n    <m-0></m-€€\n").contains("€€"));
     assert!(html("`$x$` \\$5 and \\$6").contains("$x$"));

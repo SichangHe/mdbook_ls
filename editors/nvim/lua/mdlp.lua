@@ -83,12 +83,19 @@ function M.preview()
     vim.notify(("mdlp: %s not found; install mdlp or set cmd in setup()"):format(cmd[1]), vim.log.levels.ERROR)
     return
   end
+  local root = vim.fs.root(buf, ".git") or vim.fs.dirname(name)
   local running = client_for(buf)
+  if not running then
+    -- a buffer named after its filetype was set is not attached yet
+    running = vim.iter(vim.lsp.get_clients({ name = "mdlp" })):find(function(client)
+      return client.initialized and client.root_dir == root
+    end)
+    if running then attach(buf, running.id) end
+  end
   if running then
     open_preview(running, buf)
     return notify_cursor(buf)
   end
-  local root = vim.fs.root(buf, ".git") or vim.fs.dirname(name)
   vim.lsp.start({
     name = "mdlp",
     cmd = cmd,
