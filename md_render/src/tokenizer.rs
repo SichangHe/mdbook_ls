@@ -3,11 +3,13 @@
 //! The primary entry point is [`parse_html`] which uses [`html5ever`] to
 //! tokenize the input.
 
-use html5ever::TokenizerResult;
-use html5ever::tendril::ByteTendril;
-use html5ever::tokenizer::states::RawKind;
-use html5ever::tokenizer::{
-    BufferQueue, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
+use html5ever::{
+    TokenizerResult,
+    tendril::ByteTendril,
+    tokenizer::{
+        BufferQueue, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
+        states::RawKind,
+    },
 };
 use std::cell::RefCell;
 

@@ -1,9 +1,7 @@
 //! Finds math exactly as mdbook-katex does, swaps each formula for a short placeholder element
 //! before Markdown parsing, and maps positions in the swapped text back to the source.
 use katex::{KatexContext, OutputFormat, Settings};
-use std::collections::HashMap;
-use std::ops::Range;
-use std::rc::Rc;
+use std::{collections::HashMap, ops::Range, rc::Rc};
 
 /// Rendered formulas to keep before starting over.
 const MAX_CACHED: usize = 20_000;

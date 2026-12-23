@@ -1,11 +1,12 @@
 //! Turns the page tree into HTML blocks, adapted from mdBook 0.5.4
 //! `crates/mdbook-html/src/html/serialize.rs`, which is licensed under the Mozilla Public
 //! License 2.0 (<https://mozilla.org/MPL/2.0/>), as is this file.
-use crate::math::Extracted;
-use crate::tree::{Element, Node, Text, first_src, is_void_element};
-use crate::{Block, Heading, Rendered};
-use ego_tree::iter::Edge;
-use ego_tree::{NodeRef, Tree};
+use crate::{
+    Block, Heading, Rendered,
+    math::Extracted,
+    tree::{Element, Node, Text, first_src, is_void_element},
+};
+use ego_tree::{NodeRef, Tree, iter::Edge};
 use std::fmt::Write;
 
 struct Writer<'a> {

@@ -2,14 +2,18 @@
 //! `crates/mdbook-html/src/html/tree.rs` and `hide_lines.rs`, which are licensed under the
 //! Mozilla Public License 2.0 (<https://mozilla.org/MPL/2.0/>), as is this file.
 //! Differences: source positions, formulas, and no playground, Font Awesome or warnings.
-use crate::Options;
-use crate::math::{Extracted, plain_text};
-use crate::tokenizer::parse_html;
+use crate::{
+    Options,
+    math::{Extracted, plain_text},
+    tokenizer::parse_html,
+};
 use ego_tree::{NodeId, NodeRef, Tree};
 use html5ever::tokenizer::{TagKind, Token};
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Tag, TagEnd};
-use std::collections::{HashMap, HashSet};
-use std::ops::Range;
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+};
 
 pub enum Node {
     Element(Element),
