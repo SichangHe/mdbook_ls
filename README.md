@@ -18,6 +18,7 @@ your editor.
     Change the important files of your project (`.gitignore`, `book.toml`,
     `SUMMARY.md`, and the theme directory) and see the book fully rebuilt;
     it reloads the file watcher and the web server as needed.
+    🤖 So does changing an asset or an additional JS or CSS file.
 - 🤖 Refresh a patched page to retain the latest unsaved preview.
     Stop and reopen the preview to force a full rebuild.
 
@@ -45,7 +46,7 @@ stops updating the preview (Warp may keep serving on
 the port despite being cancelled).
 
 <details>
-<summary>The <code>mdbook_ls_setup</code> function.</summary>
+<summary>The <code>register_mdbook_ls</code> function.</summary>
 
 ```lua
 local function register_mdbook_ls()
@@ -172,11 +173,12 @@ It has basically the same functionality as `mdbook serve` but incremental:
 - Chapter changes are patched individually and pushed to the browser,
     without refresh.
 - 🤖 Full rebuilds happen when the `.gitignore`, `book.toml`, `SUMMARY.md`,
-    or the theme directory changes, or when preview is stopped and reopened.
+    theme directory, a non-Markdown file in the source directory, or
+    an additional JS or CSS file changes, or when preview is stopped and
+    reopened.
     <!-- NOTE: We need to rebuild on theme changes because of templates. -->
-- Build artifacts are stored in a temporary directory in memory.
-- It directly serves static files, additional JS & CSS, and asset files from
-    the source directory, instead of copying them.
+- 🤖 Build artifacts, including copies of the source directory's assets, are
+    stored in a temporary directory.
 
 ### Details of patching
 
@@ -185,8 +187,8 @@ the corresponding browser tabs and replace the contents of their `<main>`
 elements.
 So, the browser does not reload the page, but updates the content instantly.
 
-After replacing the content, our injected script issues a [`load`
-window event][load-event].
+🤖 After replacing the content, our injected script dispatches a [`load`
+event][load-event] on `document`.
 You should listen to this event to rerun any JavaScript code as needed.
 An example is below in [the MathJax support section](#mathjax-support).
 
@@ -203,8 +205,8 @@ An example is below in [the MathJax support section](#mathjax-support).
     a single chapter.
     Even the `link` preprocessor works because
     it reads the input files directly.
-- Neither `print.html` or the search index are updated incrementally.
-    🤖 They are rebuilt when you stop and reopen the preview.
+- 🤖 `print.html` is not updated incrementally.
+    It is rebuilt when you stop and reopen the preview.
 - The book template (`index.hbs`) has to include exactly `{{ content }}` in
     the `<main>` tag (the default),
     otherwise the patching will not work correctly.
