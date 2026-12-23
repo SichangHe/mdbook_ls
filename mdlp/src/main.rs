@@ -39,7 +39,7 @@ pub enum Msg {
     /// This byte of this document was clicked.
     Click(PathBuf, usize),
     /// A message from the Slidev of this deck.
-    Slides(PathBuf, Value),
+    Slides(u32, Value),
 }
 
 #[derive(Default)]
@@ -187,9 +187,15 @@ impl Server {
                 self.refresh(&doc);
                 let mut viewer = Viewer { doc, stream };
                 let blocks = &self.docs[&viewer.doc].blocks;
-                if viewer.send(&update_event(&[], blocks)) {
+                let mut is_live = viewer.send(&update_event(&[], blocks));
+                // only the cursor moving brings viewers to its document: this one may follow a link
+                if let Some((path, at)) = self.cursor_byte()
+                    && path == viewer.doc
+                {
+                    is_live &= viewer.send(&json!({ "type": "reveal", "at": at }));
+                }
+                if is_live {
                     self.viewers.push(viewer);
-                    self.is_cursor_new = true;
                 }
             }
             Msg::Render(doc, reply) => {
@@ -200,7 +206,7 @@ impl Server {
                 let _ = reply.send(html.collect());
             }
             Msg::Click(doc, at) => self.on_click(&doc, at),
-            Msg::Slides(deck, msg) => self.on_slides(&deck, &msg),
+            Msg::Slides(process, msg) => self.on_slides(process, &msg),
         }
         true
     }
@@ -223,9 +229,11 @@ impl Server {
         }
     }
 
-    /// Renders `path` if its text changed; returns what viewers must change.
-    fn refresh(&mut self, path: &Path) -> Option<Value> {
-        let doc = self.docs.get_mut(path).filter(|doc| doc.is_stale)?;
+    /// Renders `path` if its text changed, and tells its viewers what to change.
+    fn refresh(&mut self, path: &Path) {
+        let Some(doc) = self.docs.get_mut(path).filter(|doc| doc.is_stale) else {
+            return;
+        };
         doc.is_stale = false;
         let options = Options {
             source_map: true,
@@ -235,7 +243,14 @@ impl Server {
         let blocks = render(&doc.text, &options, &mut self.math).blocks;
         let event = update_event(&doc.blocks, &blocks);
         doc.blocks = blocks;
-        Some(event)
+        self.viewers.retain_mut(|v| v.doc != path || v.send(&event));
+    }
+
+    /// The cursor's document and byte offset in it.
+    fn cursor_byte(&self) -> Option<(PathBuf, usize)> {
+        let (path, line, column) = self.cursor.as_ref()?;
+        let at = text::to_byte(&self.docs.get(path)?.text, *line, *column);
+        Some((path.clone(), at))
     }
 
     fn update_viewers(&mut self) {
@@ -243,20 +258,17 @@ impl Server {
         stale.sort();
         stale.dedup();
         for doc in stale {
-            if let Some(event) = self.refresh(&doc) {
-                self.viewers.retain_mut(|v| v.doc != doc || v.send(&event));
-            }
+            self.refresh(&doc);
         }
         if !std::mem::take(&mut self.is_cursor_new) {
             return;
         }
-        let Some((path, line, column)) = self.cursor.clone() else {
+        let Some((path, at)) = self.cursor_byte() else {
             return;
         };
-        let (Some(doc), Ok(url)) = (self.docs.get(&path), self.url(&path)) else {
+        let Ok(url) = self.url(&path) else {
             return;
         };
-        let at = text::to_byte(&doc.text, line, column);
         let reveal = json!({ "type": "reveal", "at": at });
         let go = json!({ "type": "go", "url": url });
         self.viewers
@@ -289,9 +301,9 @@ impl Server {
         }));
     }
 
-    /// Handles a message from the Slidev of `deck`.
-    fn on_slides(&mut self, deck: &Path, msg: &Value) {
-        let Some(slides) = self.slides.as_mut().filter(|s| s.entry == deck) else {
+    /// Handles a message from the Slidev that runs as `process`.
+    fn on_slides(&mut self, process: u32, msg: &Value) {
+        let Some(slides) = self.slides.as_mut().filter(|s| s.id() == process) else {
             return;
         };
         let number = |name: &str| msg[name].as_u64().unwrap_or(0) as usize;
@@ -306,13 +318,12 @@ impl Server {
                 let file = PathBuf::from(msg["file"].as_str().unwrap_or_default());
                 self.show_in_editor(&file, number("line"), number("column"));
             }
-            kind => {
+            // stopped, or cannot go on: the next preview request starts anew
+            _ => {
                 let reason = msg["message"].as_str().unwrap_or("it stopped");
                 let message = format!("Slidev: {reason}");
                 let waiting = std::mem::take(&mut slides.waiting);
-                if kind == "exit" {
-                    self.slides = None;
-                }
+                self.slides = None;
                 if waiting.is_empty() {
                     self.send(json!({
                         "method": "window/showMessage",
@@ -330,7 +341,14 @@ impl Server {
     fn open_slides(&mut self, id: &Value, deck: PathBuf) -> Result<(), String> {
         if self.slides.as_ref().is_none_or(|s| s.entry != deck) {
             // stop the other deck's Slidev first: they may share a port
-            self.slides = None;
+            for id in self
+                .slides
+                .take()
+                .into_iter()
+                .flat_map(|mut s| std::mem::take(&mut s.waiting))
+            {
+                self.respond(&id, Err("another deck was opened".into()));
+            }
             let mut slides = Slides::start(deck, self.tx.clone())?;
             for (file, doc) in self.docs.iter().filter(|(_, doc)| doc.is_open) {
                 slides.set_text(file, Some(&doc.text));

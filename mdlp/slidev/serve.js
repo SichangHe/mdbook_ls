@@ -63,7 +63,14 @@ function plugin(match, client) {
       const text = texts.get(path.resolve(ctx.file));
       if (text !== undefined) ctx.read = () => text;
     },
-    configureServer({ ws }) {
+    configureServer({ ws, middlewares }) {
+      // Slidev lets any website post new slides
+      middlewares.use((req, res, next) => {
+        const { origin, host } = req.headers;
+        if (!origin || origin === `http://${host}`) return next();
+        res.statusCode = 403;
+        res.end();
+      });
       ws.on("mdlp:ready", sendCursor);
       ws.on("mdlp:click", (spot) => {
         clicked = sourceOf(spot);
@@ -91,8 +98,15 @@ async function loadData(changed) {
   const data = { ...loaded, themeMeta, config: slidev.parser.resolveConfig(loaded.headmatter, themeMeta, entry) };
   const same = (field) => JSON.stringify(data.config[field]) === JSON.stringify(options.data.config[field]);
   if (RESTART_FIELDS.every(same)) return data;
-  restart();
-  return false;
+  // restart once these are saved: Slidev reads them from disk
+  const saved = await slidev.parser.load(options, entry, {}, "dev");
+  const savedConfig = slidev.parser.resolveConfig(saved.headmatter, themeMeta, entry);
+  if (RESTART_FIELDS.some((field) => JSON.stringify(savedConfig[field]) !== JSON.stringify(options.data.config[field]))) {
+    restart();
+    return false;
+  }
+  for (const field of RESTART_FIELDS) data.config[field] = options.data.config[field];
+  return data;
 }
 
 async function start() {

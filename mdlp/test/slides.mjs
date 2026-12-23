@@ -36,16 +36,17 @@ try {
     return c?.offsetNode?.textContent.slice(c.offset, c.offset + 30) ?? null;
   });
   if (process.argv[2]) {
-    // the page stays where the viewer goes, also on the presenter page
-    move(at(source, "# ").line, 3);
-    await waitFor(afterMarker, 4000);
-    await page.evaluate(() => __slidev__.nav.go(5));
-    await new Promise((done) => setTimeout(done, 1500));
-    check(await page.evaluate(() => __slidev__.nav.currentSlideNo) === 5, "the page left the slide the viewer went to");
     // words shown once, in order: moving to each from the editor, then clicking the same spot
     const text = source.replace(/<!--[\s\S]*?-->|<\/?[a-zA-Z][^<>]*>|^---\n[\s\S]*?\n---$/gm, (hidden) => hidden.replace(/[^\n]/g, " "));
     const words = [...new Set(text.match(/(?<![\w"'./=-])[A-Za-z]{5,}(?![\w"'/=-])/g))].filter((w) => source.split(w).length === 2);
     const samples = words.filter((_, i) => i % Math.ceil(words.length / 40) === 0);
+    // the page stays where the viewer goes, also on the presenter page
+    const first = at(source, samples[0]);
+    move(first.line, first.column + 2);
+    await waitFor(async () => (await afterMarker())?.startsWith(samples[0].slice(2)), 4000);
+    await page.evaluate(() => __slidev__.nav.go(5));
+    await new Promise((done) => setTimeout(done, 1500));
+    check(await page.evaluate(() => __slidev__.nav.currentSlideNo) === 5, "the page left the slide the viewer went to");
     let nForward = 0, nReverse = 0;
     for (const word of samples) {
       const { line, column } = at(source, word);
@@ -151,6 +152,18 @@ try {
   run(`vim.cmd("buffer ${file}"); vim.api.nvim_buf_set_lines(0, -1, -1, false, {"", "---", "", "# Added wombat"})`);
   move(lua("vim.api.nvim_buf_line_count(0)"), 8);
   check(await waitFor(async () => (await afterMarker())?.startsWith("wombat"), 6000), `a new slide: ${page.url()} shows "${await afterMarker()}"`);
+  // a setting Slidev reads only at startup waits for a save
+  let n_loads = 0;
+  page.on("load", () => n_loads++);
+  run(`vim.api.nvim_buf_set_lines(0, 2, 2, false, {"routerMode: hash"})`);
+  await new Promise((done) => setTimeout(done, 2000));
+  check(n_loads === 0, `an unsaved setting restarted Slidev ${n_loads} times`);
+  run(`vim.cmd("silent write")`);
+  check(await waitFor(async () => n_loads > 0 && fetch(url).then((r) => r.ok, () => false), 10000), "a saved setting did not restart Slidev");
+  await page.waitForFunction(() => document.querySelector("#slideshow")?.innerText.trim());
+  await page.waitForLoadState("networkidle");
+  const post = (origin) => fetch(new URL("/__slidev/slides/1.json", url), { method: "POST", headers: { origin, "content-type": "text/plain" }, body: "{}" }).then((r) => r.status);
+  check(await post("http://evil.example") === 403, "another website can change slides");
   run(`vim.cmd("MdlpStop")`);
   check(await waitFor(() => fetch(url).then(() => false, () => true), 3000), "Slidev still runs after :MdlpStop");
   summary = `${words.length} words each way; typing → slide: median ${delays[5]} ms, worst ${delays.at(-1)} ms`;

@@ -76,9 +76,13 @@ impl Extracted {
         while let Some(at) = rest.find("<m-") {
             let found = rest[at + 1..].find("></m-").and_then(|len| {
                 let tag = &rest[at + 1..at + 1 + len];
-                Some((self.formula(tag)?, at + placeholder_len(tag)))
+                let whole = format!("<{tag}></{tag}>");
+                let k = self.formula(tag)?;
+                rest[at..]
+                    .starts_with(&whole)
+                    .then_some((k, at + whole.len()))
             });
-            let Some((k, end)) = found.filter(|&(_, end)| end <= rest.len()) else {
+            let Some((k, end)) = found else {
                 out.push_str(&rest[..at + 3]);
                 rest = &rest[at + 3..];
                 continue;
@@ -98,10 +102,6 @@ impl Extracted {
         out.push_str(rest);
         out.into()
     }
-}
-
-fn placeholder_len(tag: &str) -> usize {
-    2 * tag.len() + "<></>".len()
 }
 
 pub fn extract(source: &str, cache: &mut MathCache) -> Extracted {

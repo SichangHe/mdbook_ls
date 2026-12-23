@@ -32,8 +32,6 @@ const PAGE: &str = r#"<!doctype html>
 </body>
 </html>
 "#;
-/// Scripts written in a document do not run: they could read the project's files.
-const POLICY: &str = "script-src 'self'; object-src 'none'; base-uri 'none'";
 const MAX_BODY: usize = 1 << 20;
 /// A viewer that does not read for this long is dropped, so it cannot stall the others.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -98,10 +96,14 @@ fn parse(r: &mut BufReader<TcpStream>) -> std::io::Result<Request> {
 }
 
 fn respond(s: &mut TcpStream, status: &str, kind: &str, body: &[u8]) -> std::io::Result<()> {
+    let port = s.local_addr()?.port();
+    // only the viewer's own scripts run: others, even files of the project, could read its files
     write!(
         s,
         "HTTP/1.1 {status}\r\nconnection: close\r\ncache-control: no-store\r\n\
-         content-type: {kind}\r\ncontent-security-policy: {POLICY}\r\n\
+         content-type: {kind}\r\ncontent-security-policy: \
+         script-src http://127.0.0.1:{port}/_/ http://localhost:{port}/_/; \
+         object-src 'none'; base-uri 'none'\r\n\
          x-content-type-options: nosniff\r\ncontent-length: {}\r\n\r\n",
         body.len()
     )?;
@@ -128,14 +130,16 @@ fn content_type(path: &Path) -> &'static str {
     }
 }
 
-/// The project file a URL path names, unless it is hidden or outside `root`.
+/// The project file a URL path names, unless it is hidden or outside `root`, itself or as a link.
 pub fn project_file(root: &Path, path: &str) -> Option<PathBuf> {
+    let is_plain = |path: &Path| {
+        path.components().all(
+            |c| matches!(c, Component::Normal(name) if !name.as_encoded_bytes().starts_with(b".")),
+        )
+    };
     let relative = PathBuf::from(text::percent_decode(path));
-    let plain = relative.components().all(
-        |c| matches!(c, Component::Normal(name) if !name.as_encoded_bytes().starts_with(b".")),
-    );
-    let file = text::canonical(&root.join(relative));
-    (plain && file.starts_with(root)).then_some(file)
+    let file = text::canonical(&root.join(&relative));
+    (is_plain(&relative) && file.strip_prefix(root).is_ok_and(is_plain)).then_some(file)
 }
 
 fn handle(

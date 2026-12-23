@@ -115,6 +115,8 @@ fn positions_point_at_the_text_shown() {
 fn hidden_and_literal_math() {
     let html = |source: &str| render(source, &Options::default(), &mut MathCache::default()).html();
     assert!(html("    a $x$ b\n").contains("a $x$ b"));
+    // looks like a placeholder, but is not one
+    assert!(html("$x$\n\n    <m-0></m-€€\n").contains("€€"));
     assert!(html("`$x$` \\$5 and \\$6").contains("$x$"));
     assert!(html("| a |\n| --- |\n| $|x|$ |\n").contains("katex"));
     assert!(!html("costs $5 [now](a)\n\nor $6").contains("katex"));

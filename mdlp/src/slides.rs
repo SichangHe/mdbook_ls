@@ -6,7 +6,7 @@ use std::{
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
-    sync::mpsc::Sender,
+    sync::{Arc, Mutex, mpsc::Sender},
 };
 
 pub struct Slides {
@@ -67,21 +67,42 @@ impl Slides {
             .arg(include_str!("../slidev/serve.js"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .env("NO_COLOR", "1")
             .spawn()
             .map_err(|e| format!("cannot run node for Slidev: {e}"))?;
-        let (Some(input), Some(output)) = (process.stdin.take(), process.stdout.take()) else {
+        let (Some(input), Some(output), Some(log)) = (
+            process.stdin.take(),
+            process.stdout.take(),
+            process.stderr.take(),
+        ) else {
             return Err("node has no pipes".into());
         };
-        let from = entry.clone();
+        let from = process.id();
+        // Slidev may exit saying why only here
+        let last_log = Arc::new(Mutex::new(String::from("it stopped")));
+        let last = last_log.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(log).lines().map_while(Result::ok) {
+                eprintln!("{line}");
+                if let (false, Ok(mut last)) = (line.trim().is_empty(), last.lock()) {
+                    *last = line.trim().to_string();
+                }
+            }
+        });
         std::thread::spawn(move || {
             for line in BufReader::new(output).lines().map_while(Result::ok) {
                 let msg = serde_json::from_str(&line).unwrap_or_default();
-                if tx.send(Msg::Slides(from.clone(), msg)).is_err() {
+                if tx.send(Msg::Slides(from, msg)).is_err() {
                     return;
                 }
             }
             // fails only when already quitting
-            let _ = tx.send(Msg::Slides(from, json!({ "type": "exit" })));
+            let reason = last_log.lock().map(|last| last.clone()).unwrap_or_default();
+            let _ = tx.send(Msg::Slides(
+                from,
+                json!({ "type": "exit", "message": reason }),
+            ));
         });
         let mut slides = Self {
             entry,
@@ -102,6 +123,10 @@ impl Slides {
             "client": include_str!("../slidev/client.js"),
         }));
         Ok(slides)
+    }
+
+    pub fn id(&self) -> u32 {
+        self.process.id()
     }
 
     fn send(&mut self, msg: Value) {
