@@ -139,7 +139,7 @@ pub fn extract(source: &str, cache: &mut MathCache) -> Extracted {
 /// Formulas in `text`: their range with delimiters, and whether they are display math.
 /// Follows mdbook-katex's scanner: `\` escapes one byte, code between equal runs of backticks is
 /// skipped, and an unclosed delimiter or code span ends the scan. Unlike it, but like TeX,
-/// `$...$` cannot span paragraphs, except inside an environment: two prices are not a formula.
+/// `$...$` cannot span paragraphs or list items, except inside an environment: two prices are not a formula.
 fn scan(text: &str) -> Vec<(Range<usize>, bool)> {
     let bytes = text.as_bytes();
     let mut found = Vec::new();
@@ -169,13 +169,25 @@ fn scan(text: &str) -> Vec<(Range<usize>, bool)> {
     found
 }
 
-/// Whether `tex` has a blank line outside `\begin...\end`, i.e. is not one formula.
+/// Whether `tex` has a blank line or a list item's start outside `\begin...\end`, i.e. is not one
+/// formula.
 fn spans_paragraphs(tex: &str) -> bool {
     let mut n_open = 0;
     tex.split('\n').enumerate().any(|(n, line)| {
         n_open += line.matches("\\begin").count() as i64 - line.matches("\\end").count() as i64;
-        n > 0 && n_open <= 0 && line.trim().is_empty()
+        n > 0 && n_open <= 0 && (line.trim().is_empty() || starts_item(line))
     })
+}
+
+fn starts_item(line: &str) -> bool {
+    let line = line.trim_start();
+    let rest = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    let after_marker = if rest.len() < line.len() {
+        rest.strip_prefix(['.', ')'])
+    } else {
+        line.strip_prefix(['-', '*', '+'])
+    };
+    after_marker.is_some_and(|rest| rest.starts_with(' '))
 }
 
 /// End of the math opening at `start`: after the first closing delimiter not escaped by an odd

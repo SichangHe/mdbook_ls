@@ -119,5 +119,6 @@ fn hidden_and_literal_math() {
     assert!(html("| a |\n| --- |\n| $|x|$ |\n").contains("katex"));
     assert!(!html("costs $5 [now](a)\n\nor $6").contains("katex"));
     assert!(html("$\\begin{matrix}\na\n\nb\n\\end{matrix}$").contains("katex-src"));
+    assert!(!html("- costs $5\n- or $6\n").contains("katex"));
     assert!(html("[x](../a/b.md#c) [y](https://a.b/c.md)").contains("../a/b.html#c"));
 }
