@@ -1,10 +1,27 @@
 # Resource usage
 (authored by agents unless marked 🧑)
 
-Static review on 2026-12-20 at `6e8fae39c8f75db5b50dc1212ab6af192fab5ce6`. Peak RAM and scratch use are unknown. Rust compilation writes dependencies, intermediate objects and linked binaries under the Cargo target directory.
+Read from the code on 2026-12-23 at `841440c`; peak RAM and build disk use are not measured.
 
-CI runs cargo test --workspace and cargo clippy --workspace. The workspace has no build.rs or tracked Cargo.lock. It pins five mdBook crates to 077b24fc and includes the incremental preview package. Review the resolved build scripts, macros and configured external preprocessors before running them. Use one Cargo job and one test thread. The rendering and source search unit tests exercise text transformations.
+## Build and tests
+- Cargo writes dependencies, intermediate objects and binaries under `target/`; release builds use LTO
+- `mdlp/build.rs` downloads two npm tarballs (about 2 MB) and unpacks them, once per build directory
+- CI runs `cargo test --workspace`, `cargo clippy --workspace` and a format check; on a shared machine, use one Cargo job and one test thread
+- no `Cargo.lock` is tracked: review resolved build scripts and macros before building
+- `md_render`: the corpus test (`MD_CORPUS=DIR`) reads all Markdown under `DIR`, on 4 threads; the `render` example also uses 4
+- by hand only, each starts an editor or browser with a server
+    - `mdlp/test/e2e.mjs`: headless Chrome and Neovim, under a minute, removes its temporary folder; `slides.mjs` adds Slidev
+    - `mdlp/test`'s packages take about 850 MB
+    - `browser.cjs`, `editors/nvim/test.lua` and the VS Code test (downloads VS Code) drive `mdbook-ls`
 
-A preview creates a temporary output directory, watches source files, serves results and schedules concurrent rebuilds. Rendering traverses output directories and rewrites HTML. Repeated changes can trigger further reads, rendering and writes. CPU and memory depend on the number of concurrent tasks and the sizes of the book and output. Use a small fixture with output outside the watched tree. Stop the watcher and server after the check.
+## `mdlp`
+- renders only on edits, one core for milliseconds each; keeps up to 20,000 rendered formulas
+- polls only shown files that are not open in the editor, twice a second
+- writes nothing to disk itself; a Slidev deck adds a Node and Vite process, not measured
 
-2026-12-23, `md_render` and `mdlp`: `mdlp` renders only on edits, uses one core for milliseconds per edit, polls only shown files twice a second and writes nothing to disk. Its build downloads two npm tarballs (about 2 MB) once per build directory. `mdlp/test/e2e.mjs` runs one headless Chrome and one Neovim for under a minute and removes its temporary folder.
+## mdBook preview
+- external preprocessors that the book configures run as programs
+- a full rebuild renders the whole book into a temporary directory (under `TMPDIR`), copies the source directory's assets there and rewrites every HTML file; one runs at a time
+- each chapter patch (on edit or save) also renders into a new temporary directory, writing the theme's files and copying every non-Markdown source file
+    - so disk writes while typing grow with the size of the book's assets; try it on a small book
+- stop the watcher and server after a check
