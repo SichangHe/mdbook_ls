@@ -71,5 +71,12 @@ name = "mdbook-ls"
 path = "src/main.rs"
 required-features = ["build-binary"]
 
+# Faster builds, smaller `target/`: backtraces keep file and line, only debuggers lose information.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = true
