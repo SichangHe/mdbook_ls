@@ -18,7 +18,6 @@ pub fn encode_url_path(path: &Path) -> String {
 pub fn mark_source(content: &mut String, source: &str, path: &Path) {
     let mut depth = 0;
     let mut markers = Vec::new();
-    let mut html_end = None;
     let mut source_depth = 0;
     let mut source_blocks = Vec::new();
     for (event, range) in Parser::new_ext(source, Options::all()).into_offset_iter() {
@@ -85,12 +84,6 @@ pub fn mark_source(content: &mut String, source: &str, path: &Path) {
                 }
             }
             Event::End(_) => depth -= 1,
-            Event::Html(_) if depth == 0 => {
-                if html_end != Some(range.start) {
-                    markers.push((range.start, format!("<div class=\"mdbook-source-marker\" data-source-path=\"{path}\" data-source-line=\"\" hidden></div>\n\n")));
-                }
-                html_end = Some(range.end);
-            }
             _ => {}
         }
     }
