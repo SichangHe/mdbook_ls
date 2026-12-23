@@ -25,6 +25,9 @@ Slidev decks (`mdlp/src/slides.rs`, `mdlp/slidev/`): 🧑 "I would like all the 
     - ties go to the place nearest in proportion; in formulas and component attributes, the nearest text around
     - cursor on a later click step: steps forward until it shows
 - clicks on links and buttons keep working; Alt+click goes to their source
+- 🧑 "I can drag elements in slide dev output. ... Give some sort of position ... we'll have agents, uh, look at pixel information and. Fit it with some regular CSS."
+    - Alt+drag moves an element on screen only, and copies its text, source line, and old and new place in slide pixels, to paste to an agent
+    - the agent writes regular CSS; any edit puts dragged elements back where the source has them
 - opening the deck with plain `slidev`, e.g. to present, has none of this
 
 `mdlp/src/http.rs` serves 127.0.0.1 only

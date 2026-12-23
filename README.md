@@ -123,6 +123,7 @@ moves the cursor there. Hover over a link to see its target. See
 [how it works](docs/mdlp.md).
 [Slidev](https://sli.dev) decks work the same way: `:MdlpPreview` in a deck runs
 its installed Slidev.
+Alt+drag an element to copy its old and new position, for an agent to fit with CSS.
 
 Neovim 0.11+ with lazy.nvim; building needs Rust, `curl` and `tar`:
 

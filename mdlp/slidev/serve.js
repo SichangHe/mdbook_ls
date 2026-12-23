@@ -38,6 +38,17 @@ function sendCursor() {
   server.ws.send("mdlp:reveal", { no: slide.no, source: slide.lines.join("\n"), index, isClick: clicked?.file === file && clicked.line === line && clicked.column === column });
 }
 
+/** Source position of the letter at `index` of a slide's shown text; the slide's start if null. */
+function sourceOf({ no, text, index }) {
+  const source = options.data.slides[no - 1]?.source;
+  const slide = source && slideAt(path.resolve(source.filepath), source.start);
+  if (!slide) return null;
+  const content = slide.lines.join("\n");
+  const at = index === null ? null : deck.transfer(deck.letters(text, false), deck.letters(content, true), index);
+  const before = content.slice(0, at ?? 0).split("\n");
+  return { file: slide.file, line: slide.start + before.length - 1, column: before.at(-1).length };
+}
+
 function plugin(match, client) {
   const files = { "/@mdlp/match.js": match, "/@mdlp/client.js": client };
   return {
@@ -54,14 +65,15 @@ function plugin(match, client) {
     },
     configureServer({ ws }) {
       ws.on("mdlp:ready", sendCursor);
-      ws.on("mdlp:click", ({ no, text, index }) => {
-        const source = options.data.slides[no - 1]?.source;
-        const slide = source && slideAt(path.resolve(source.filepath), source.start);
-        if (!slide) return;
-        const content = slide.lines.join("\n");
-        const before = content.slice(0, deck.transfer(deck.letters(text, false), deck.letters(content, true), index) ?? 0).split("\n");
-        clicked = { file: slide.file, line: slide.start + before.length - 1, column: before.at(-1).length };
-        say({ type: "click", ...clicked });
+      ws.on("mdlp:click", (spot) => {
+        clicked = sourceOf(spot);
+        if (clicked) say({ type: "click", ...clicked });
+      });
+      ws.on("mdlp:move", ({ what, from, to, slide: [width, height], ...spot }, page) => {
+        const at = sourceOf(spot);
+        if (!at) return;
+        const file = path.relative(path.dirname(deck.entry), at.file);
+        page.send("mdlp:moved", `In ${file} line ${at.line + 1} (slide ${spot.no}), move ${what} from x=${from.x} y=${from.y} to x=${to.x} y=${to.y}. It is ${to.width}×${to.height}; x and y are its top left corner on the ${width}×${height} px slide.`);
       });
     },
   };

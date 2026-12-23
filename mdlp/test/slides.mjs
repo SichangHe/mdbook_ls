@@ -36,6 +36,12 @@ try {
     return c?.offsetNode?.textContent.slice(c.offset, c.offset + 30) ?? null;
   });
   if (process.argv[2]) {
+    // the page stays where the viewer goes, also on the presenter page
+    move(at(source, "# ").line, 3);
+    await waitFor(afterMarker, 4000);
+    await page.evaluate(() => __slidev__.nav.go(5));
+    await new Promise((done) => setTimeout(done, 1500));
+    check(await page.evaluate(() => __slidev__.nav.currentSlideNo) === 5, "the page left the slide the viewer went to");
     // words shown once, in order: moving to each from the editor, then clicking the same spot
     const text = source.replace(/<!--[\s\S]*?-->|<\/?[a-zA-Z][^<>]*>|^---\n[\s\S]*?\n---$/gm, (hidden) => hidden.replace(/[^\n]/g, " "));
     const words = [...new Set(text.match(/(?<![\w"'./=-])[A-Za-z]{5,}(?![\w"'/=-])/g))].filter((w) => source.split(w).length === 2);
@@ -96,6 +102,29 @@ try {
     check(await waitFor(() => { const c = cursor(); return c[0] === line && c[1] === column + 2; }, 2000), `click in "${word}" at ${line}:${column + 2} went to ${cursor()}`);
   }
 
+  // dragging: the element follows the mouse, and its new place is copied
+  await page.evaluate(() => __slidev__.nav.go(1));
+  const boxOf = () => page.evaluate(() => {
+    const p = [...document.querySelectorAll('#slideshow [data-slidev-no="1"] p')].find((p) => p.textContent.includes("zebra"));
+    return p?.checkVisibility() ? p.getBoundingClientRect().toJSON() : null;
+  });
+  await waitFor(boxOf, 4000);
+  await new Promise((done) => setTimeout(done, 600));
+  const box = await boxOf(), cursor0 = `${cursor()}`;
+  await page.keyboard.down("Alt");
+  await page.mouse.move(box.left + 20, box.top + 8);
+  await page.mouse.down();
+  await page.mouse.move(box.left + 60, box.top + 30, { steps: 3 });
+  await page.mouse.move(box.left + 120, box.top + 58, { steps: 3 });
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  const note = await waitFor(() => page.evaluate(() => document.getElementById("mdlp-note")?.textContent), 3000);
+  const movedBox = await boxOf(), scale = await page.evaluate(() => { const s = document.querySelector("#slideshow [data-slidev-no]"); return s.getBoundingClientRect().width / s.offsetWidth; });
+  const places = note?.match(/slides\.md line 8 \(slide 1\), move <p> "Opening words zebra.*from x=(\d+) y=(\d+) to x=(\d+) y=(\d+)/)?.slice(1).map(Number);
+  check(Math.abs(movedBox.left - box.left - 100) < 2 && Math.abs(movedBox.top - box.top - 50) < 2, `drag moved to ${movedBox.left},${movedBox.top}`);
+  check(places && Math.abs((places[2] - places[0]) * scale - 100) < 3 && Math.abs((places[3] - places[1]) * scale - 50) < 3, `drag note: ${note}`);
+  check(`${cursor()}` === cursor0, "a drag also clicked");
+
   // typing, without saving
   const { line } = at(source, "zebra");
   move(line, 0);
@@ -110,6 +139,7 @@ try {
   }
   delays.sort((a, b) => a - b);
   check(fs.readFileSync(file, "utf8") === source, "the preview needed a save");
+  check(Math.abs((await boxOf()).left - box.left) < 2, "a dragged element stays moved after an edit");
 
   // a slide in another file, both ways
   const other = path.join(deck, "pages/more.md"), otherText = fs.readFileSync(other, "utf8");
