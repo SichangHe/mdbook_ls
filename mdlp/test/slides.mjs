@@ -112,19 +112,60 @@ try {
   await waitFor(boxOf, 4000);
   await new Promise((done) => setTimeout(done, 600));
   const box = await boxOf(), cursor0 = `${cursor()}`;
-  await page.keyboard.down("Alt");
-  await page.mouse.move(box.left + 20, box.top + 8);
-  await page.mouse.down();
-  await page.mouse.move(box.left + 60, box.top + 30, { steps: 3 });
-  await page.mouse.move(box.left + 120, box.top + 58, { steps: 3 });
-  await page.mouse.up();
-  await page.keyboard.up("Alt");
-  const note = await waitFor(() => page.evaluate(() => document.getElementById("mdlp-note")?.textContent), 3000);
+  /** Alt+drags from `x`, `y` and returns the note shown. */
+  const drag = async (x, y, dx, dy) => {
+    await page.evaluate(() => document.getElementById("mdlp-note")?.remove());
+    await page.keyboard.down("Alt");
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 3 });
+    await page.mouse.move(x + dx, y + dy, { steps: 3 });
+    await page.mouse.up();
+    await page.keyboard.up("Alt");
+    return waitFor(() => page.evaluate(() => document.getElementById("mdlp-note")?.textContent), 3000);
+  };
+  const note = await drag(box.left + 20, box.top + 8, 100, 50);
   const movedBox = await boxOf(), scale = await page.evaluate(() => { const s = document.querySelector("#slideshow [data-slidev-no]"); return s.getBoundingClientRect().width / s.offsetWidth; });
   const places = note?.match(/slides\.md line 8 \(slide 1\), move <p> "Opening words zebra.*from x=(\d+) y=(\d+) to x=(\d+) y=(\d+)/)?.slice(1).map(Number);
   check(Math.abs(movedBox.left - box.left - 100) < 2 && Math.abs(movedBox.top - box.top - 50) < 2, `drag moved to ${movedBox.left},${movedBox.top}`);
   check(places && Math.abs((places[2] - places[0]) * scale - 100) < 3 && Math.abs((places[3] - places[1]) * scale - 50) < 3, `drag note: ${note}`);
   check(`${cursor()}` === cursor0, "a drag also clicked");
+
+  // a component's drawing moves whole, dragged by a part of it
+  const chartBox = (part = "") => page.evaluate((part) => document.querySelectorAll(`#slideshow .chart ${part}`)[part ? 5 : 1].getBoundingClientRect().toJSON(), part);
+  const chart0 = await chartBox(), tick = await chartBox(".tick");
+  await page.keyboard.down("Alt");
+  await page.mouse.move(tick.left + 3, tick.top + 3);
+  await page.mouse.down();
+  await page.mouse.move(tick.left + 40, tick.top + 40, { steps: 3 });
+  const isDragged = (await chartBox()).left > chart0.left + 30;
+  await page.evaluate(() => dispatchEvent(new PointerEvent("pointercancel")));
+  check(isDragged && Math.abs((await chartBox()).left - chart0.left) < 2, "a drag the browser cancels leaves the element moved");
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  const chartNote = await drag(tick.left + 3, tick.top + 3, 50, 30);
+  const chart1 = await chartBox();
+  check(Math.abs(chart1.left - chart0.left - 50) < 2 && Math.abs(chart1.top - chart0.top - 30) < 2, `dragging a chart moved it to ${chart1.left},${chart1.top} from ${chart0.left},${chart0.top}`);
+  check(/slides\.md line 14 \(slide 1\), move <BarChart> "tiger 2" from/.test(chartNote), `chart note: ${chartNote}`);
+
+  // an agent edits the file while it is open in the editor; then the element is dragged again
+  const noteAt = (note) => note?.match(/from x=(-?\d+) y=(-?\d+)/)?.slice(1).map(Number);
+  for (const css of ["<style>\np { translate: 30px 10% }\n</style>", '<p style="translate: 30px 10%">Opening words zebra</p>']) {
+    const isInline = css.startsWith("<p");
+    const text = isInline ? source.replace(/^Opening words.*$/m, css) : source.replace("2]]\" />\n", `2]]" />\n\n${css}\n`);
+    fs.writeFileSync(file, text);
+    const isMoved = async () => { const b = await boxOf(); return b && Math.abs(b.left - box.left - 30 * scale) < 2 ? b : null; };
+    const placed = await waitFor(isMoved, 3000);
+    check(placed, `${css} saved by another program not shown`);
+    check(lua("table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '\\n')") === text.trimEnd(), "the editor has other text than the file");
+    if (!placed) continue;
+    await new Promise((done) => setTimeout(done, 200));
+    const again = await drag(placed.left + 20, placed.top + 8, 60, 40), b = await boxOf();
+    check(Math.abs(b.left - placed.left - 60) < 2 && Math.abs(b.top - placed.top - 40) < 2, `second drag moved by ${b.left - placed.left},${b.top - placed.top}`);
+    check(Math.abs(noteAt(again)?.[0] - places[0] - 30) < 2, `second drag note: ${again}`);
+  }
+  fs.writeFileSync(file, source);
+  check(await waitFor(async () => Math.abs((await boxOf())?.left - box.left) < 2, 3000), "the original text saved again not shown");
 
   // typing, without saving
   const { line } = at(source, "zebra");

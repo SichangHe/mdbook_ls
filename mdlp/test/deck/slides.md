@@ -7,6 +7,12 @@ title: Test deck
 
 Opening words zebra with *emphasis walrus*
 
+<!-- <BarChart /> -->
+
+<BarChart :rows="[['lion', 3]]" />
+
+<bar-chart :rows="[['tiger', 2]]" />
+
 ---
 layout: two-cols
 ---

@@ -15,6 +15,7 @@ Language server that shows any Markdown file in the browser, in sync both ways; 
     - links: a click follows them, Alt+click goes to the source
 - hovering a link to a heading, footnote or project Markdown file shows its target
 - files not open in the editor are checked on disk twice a second, only while shown
+- open files changed by another program, e.g. an agent: Neovim 0.13 reloads them itself; older versions need `:checktime`
 
 Slidev decks (`mdlp/src/slides.rs`, `mdlp/slidev/`): 🧑 "I would like all the preview stuff we have to have bidirectional synchronization. ... This would include slidev, Markdown, and so on"
 - `:MdlpPreview` in a deck starts the deck's own installed Slidev with one more Vite plugin; the deck needs no change
@@ -28,6 +29,7 @@ Slidev decks (`mdlp/src/slides.rs`, `mdlp/slidev/`): 🧑 "I would like all the 
 - clicks on links and buttons keep working; Alt+click goes to their source
 - 🧑 "I can drag elements in slide dev output. ... Give some sort of position ... we'll have agents, uh, look at pixel information and. Fit it with some regular CSS."
     - Alt+drag moves an element on screen only, and copies its text, source line, and old and new place in slide pixels, to paste to an agent
+    - what one component draws, e.g. a chart, moves whole; Markdown inside a component's tag moves on its own
     - the agent writes regular CSS; any edit puts dragged elements back where the source has them
 - opening the deck with plain `slidev`, e.g. to present, has none of this
 

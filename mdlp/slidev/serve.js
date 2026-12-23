@@ -78,6 +78,18 @@ function sourceOf({ no, text, index }) {
   return { file: slide.file, line: slide.start + before.length - 1, column: before.at(-1).length };
 }
 
+/** Comments and code blocks, whose tags draw nothing. */
+const NOT_DRAWN = /<!--[\s\S]*?-->|^[ \t]*(```|~~~)[\s\S]*?^[ \t]*\1/gm;
+
+/** Line of the `nth` tag of component `name` on the slide at `at`, else the line of `at`. */
+function tagLine({ file, line }, { name, nth }) {
+  const { start, lines } = slideAt(file, line);
+  const kebab = name.replace(/\B[A-Z]/g, "-$&").toLowerCase();
+  const drawn = lines.join("\n").replace(NOT_DRAWN, (text) => text.replace(/[^\n]/g, " ")).split("\n");
+  const tags = drawn.flatMap((text, i) => Array.from(text.matchAll(new RegExp(`<(${name}|${kebab})(?![\\w-])`, "g")), () => start + i));
+  return tags[nth] ?? line;
+}
+
 function plugin(match, client) {
   const files = { "/@mdlp/match.js": match, "/@mdlp/client.js": client };
   return {
@@ -106,9 +118,10 @@ function plugin(match, client) {
         clicked = sourceOf(spot);
         if (clicked) say({ type: "click", ...clicked });
       });
-      ws.on("mdlp:move", ({ what, from, to, slide: [width, height], ...spot }, page) => {
+      ws.on("mdlp:move", ({ what, tag, from, to, slide: [width, height], ...spot }, page) => {
         const at = sourceOf(spot);
         if (!at) return;
+        if (tag) at.line = tagLine(at, tag);
         const file = path.relative(path.dirname(deck.entry), at.file);
         page.send("mdlp:moved", `In ${file} line ${at.line + 1} (slide ${spot.no}), move ${what} from x=${from.x} y=${from.y} to x=${to.x} y=${to.y}. It is ${to.width}×${to.height}; x and y are its top left corner on the ${width}×${height} px slide.`);
       });

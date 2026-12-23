@@ -76,14 +76,16 @@ hot.on("vite:afterUpdate", ({ updates }) => {
   // UnoCSS keeps sending these on some pages, though nothing changed
   if (updates.every(({ path }) => path.includes("/__uno"))) return;
   hot.send("mdlp:loaded", {});
-  for (const element of moved) element.style.translate = "";
+  // an element the edit itself moved keeps its new place
+  for (const [element, { inline, dragged }] of moved) if (element.style.translate === dragged) element.style.translate = inline;
   moved.clear();
   setTimeout(() => shown && reveal(shown), 50);
 });
 addEventListener("resize", () => shown && reveal(shown));
 
-/** Elements shown away from where the source puts them. */
-const moved = new Set();
+/** Elements shown away from where the source puts them: that place, and `translate` in their
+ * `style` before (`inline`) and after (`dragged`) dragging. */
+const moved = new Map();
 let isDragged = false;
 
 /** Box of `element` in the slide's own pixels, which do not depend on the window. */
@@ -94,6 +96,26 @@ function slideBox(element, slide) {
   return { x, y, width, height, scale };
 }
 
+const isSlide = (component) => /__slidev_\d+\.md$/.test(component?.type.__file);
+
+/** The component whose tag in the slide's Markdown draws `element`; null for Markdown itself, also
+ * inside a tag, e.g. bullets in `<v-clicks>`, and for layouts. Uses Vue's development data: an
+ * element's `ctx` is the component whose template has it; raw HTML in a template has none. */
+function componentOf(element) {
+  while (element && !element.__vnode) element = element.parentElement;
+  let component = element?.__vnode.ctx;
+  if (isSlide(component)) return null;
+  while (component && !isSlide(component.vnode.ctx)) component = component.vnode.ctx;
+  return component && !/\/layouts\//.test(component.type.__file) ? component : null;
+}
+
+/** Name of `component`, and which one of that name on the slide it is, from 0. */
+function tagOf(component, slide) {
+  const name = component.type.__file?.match(/([^/]+)\.\w+$/)?.[1];
+  const same = new Set([...slide.querySelectorAll("*")].map(componentOf).filter((c) => c?.type === component.type));
+  return name && { name, nth: [...same].indexOf(component) };
+}
+
 // 🧑 "I can drag elements in slide dev output. ... Give some sort of position"
 addEventListener("pointerdown", (event) => {
   isDragged = false;
@@ -102,9 +124,15 @@ addEventListener("pointerdown", (event) => {
   let element = event.target;
   while (element !== slide && getComputedStyle(element).display === "inline" && element.tagName !== "IMG") element = element.parentElement;
   if (element === slide) return;
+  const component = componentOf(element);
+  // a chart moves whole
+  while (component && componentOf(element.parentElement) === component) element = element.parentElement;
   event.preventDefault();
   const from = slideBox(element, slide);
-  const [x0, y0] = (element.style.translate || "0px 0px").split(" ").map(parseFloat);
+  const source = moved.get(element) ?? { x: from.x, y: from.y, inline: element.style.translate };
+  const shownAt = element.style.translate;
+  // the source may use `translate` itself, also in percent
+  const [x0 = "0px", y0 = "0px"] = getComputedStyle(element).translate.match(/calc\(.*?\)|-?[\d.]+\S*/g) ?? [];
   const drag = new AbortController();
   const on = (type, handle) => addEventListener(type, handle, { signal: drag.signal, capture: true });
   on("dragstart", (e) => e.preventDefault());
@@ -113,19 +141,21 @@ addEventListener("pointerdown", (event) => {
     if (!isDragged && Math.hypot(dx, dy) < 5) return;
     isDragged = true;
     removeMarker();
-    element.style.translate = `${x0 + dx / from.scale}px ${y0 + dy / from.scale}px`;
+    element.style.translate = `calc(${x0} + ${dx / from.scale}px) calc(${y0} + ${dy / from.scale}px)`;
   });
-  on("pointercancel", () => drag.abort());
+  on("pointercancel", () => {
+    drag.abort();
+    element.style.translate = shownAt;
+  });
   on("pointerup", () => {
     drag.abort();
     if (!isDragged) return;
-    moved.add(element);
+    moved.set(element, { ...source, dragged: element.style.translate });
     const { text, nodes } = readText(slide);
     const index = nodes.find(([, n]) => element.contains(n))?.[0] ?? null;
-    const label = element.textContent.trim().replace(/\s+/g, " ").slice(0, 60) || element.getAttribute("src") || "";
-    // where the source puts it, also after several drags
-    const source = { ...from, x: Math.round(from.x - x0), y: Math.round(from.y - y0) };
-    hot.send("mdlp:move", { no: +slide.dataset.slidevNo, text, index, what: `<${element.tagName.toLowerCase()}> "${label}"`, from: source, to: slideBox(element, slide), slide: [slide.offsetWidth, slide.offsetHeight] });
+    const tag = component && tagOf(component, slide);
+    const label = (element.innerText ?? element.textContent).trim().replace(/\s+/g, " ").slice(0, 60) || element.getAttribute("src") || "";
+    hot.send("mdlp:move", { no: +slide.dataset.slidevNo, text, index, tag, what: `<${tag?.name ?? element.tagName.toLowerCase()}> "${label}"`, from: { x: source.x, y: source.y }, to: slideBox(element, slide), slide: [slide.offsetWidth, slide.offsetHeight] });
   });
 }, true);
 
