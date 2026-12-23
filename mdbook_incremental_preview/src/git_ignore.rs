@@ -46,7 +46,11 @@ mod tests {
         let (ignore, ignore_root) = maybe_make_gitignore(&book).expect("gitignore");
         assert_eq!(ignore_root, root);
         assert!(is_ignored_file(&ignore, &ignore_root, &book.join("x.tmp")));
-        assert!(is_ignored_file(&ignore, &ignore_root, &book.join("build/a.md")));
+        assert!(is_ignored_file(
+            &ignore,
+            &ignore_root,
+            &book.join("build/a.md")
+        ));
         assert!(!is_ignored_file(&ignore, &ignore_root, &book.join("a.md")));
     }
 }
