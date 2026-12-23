@@ -1,0 +1,107 @@
+/** End-to-end test of Slidev decks with real Neovim, mdlp, Slidev and Chrome.
+ * Needs `npm install` in `mdlp/test` and `mdlp/test/deck`; the deck's files are restored after. */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { chromium } from "playwright-core";
+import { CHROME, check, finish, startNvim, waitFor } from "./nvim.mjs";
+
+const deck = path.join(import.meta.dirname, "deck");
+const file = path.join(deck, "slides.md");
+const source = fs.readFileSync(file, "utf8");
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mdlp-slides-"));
+const { lua, run, cursor, move, kill } = await startNvim(tmp, file);
+let browser = null, summary = "stopped early";
+
+const at = (text, word) => {
+  const before = text.slice(0, text.indexOf(word)).split("\n");
+  return { line: before.length, column: Buffer.byteLength(before.at(-1)) };
+};
+
+try {
+  run(`vim.cmd("MdlpPreview")`);
+  const url = await waitFor(() => lua("vim.g.mdlp_url"), 20000);
+  browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
+  const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
+  page.setDefaultTimeout(20000);
+  page.on("pageerror", (e) => check(false, `page error: ${e.message}`));
+  await page.goto(url);
+  await page.waitForFunction(() => document.querySelector("#slideshow")?.innerText.includes("zebra"));
+
+  /** Visible text after the marker, by the browser's own hit testing. */
+  const afterMarker = () => page.evaluate(() => {
+    const r = document.getElementById("mdlp-marker")?.getBoundingClientRect();
+    const c = r && document.caretPositionFromPoint(r.left + 1, r.top + r.height / 2);
+    return c?.offsetNode?.textContent.slice(c.offset, c.offset + 30) ?? null;
+  });
+  const words = [["walrus", 1], ["zebra", 1], ["giraffe", 2], ["penguin", 2], ["octopus", 2], ["kangaroo", 2], ["flamingo", 3], ["armadillo", 3], ["crocodile", 3]];
+  for (const [word, no] of words) {
+    const { line, column } = at(source, word);
+    move(line, column + 2);
+    const ok = await waitFor(async () => (await afterMarker())?.startsWith(word.slice(2)) && new URL(page.url()).pathname === `/${no}`, 4000);
+    check(ok, `cursor on "${word}": ${page.url()} shows "${await afterMarker()}"`);
+  }
+  for (const [word, no] of words.toReversed()) {
+    await page.evaluate((no) => __slidev__.nav.go(no, 9), no);
+    const spot = await waitFor(() => page.evaluate(([word, no]) => {
+      const slide = document.querySelector(`#slideshow [data-slidev-no="${no}"]`);
+      const walker = slide && document.createTreeWalker(slide, NodeFilter.SHOW_TEXT);
+      while (walker?.nextNode()) {
+        const i = walker.currentNode.textContent.indexOf(word);
+        if (i < 0) continue;
+        const range = document.createRange();
+        range.setStart(walker.currentNode, i + 2);
+        range.setEnd(walker.currentNode, i + 3);
+        const r = range.getBoundingClientRect();
+        const x = r.left + 1, y = r.top + r.height / 2;
+        // ready once the slide has stopped moving
+        const c = document.caretPositionFromPoint(x, y);
+        return c?.offsetNode === walker.currentNode && slide.getAnimations({ subtree: true }).length === 0 ? [x, y] : null;
+      }
+      return null;
+    }, [word, no]), 4000);
+    if (!spot) { check(false, `"${word}" is not on slide ${no}`); continue; }
+    if (word === "kangaroo") await page.keyboard.down("Alt");
+    await page.mouse.click(...spot);
+    if (word === "kangaroo") await page.keyboard.up("Alt");
+    const { line, column } = at(source, word);
+    check(await waitFor(() => { const c = cursor(); return c[0] === line && c[1] === column + 2; }, 2000), `click in "${word}" at ${line}:${column + 2} went to ${cursor()}`);
+  }
+
+  // typing, without saving
+  const { line } = at(source, "zebra");
+  move(line, 0);
+  await waitFor(() => new URL(page.url()).pathname === "/1", 4000);
+  const delays = [];
+  for (let i = 0; i < 10; i++) {
+    const t0 = Date.now();
+    run(`vim.api.nvim_buf_set_lines(0, ${line - 1}, ${line}, false, {"typed${i} words zebra with *emphasis walrus*"})`);
+    const shown = await waitFor(() => page.evaluate((w) => document.querySelector("#slideshow").innerText.includes(w), `typed${i}`), 4000);
+    check(shown, `edit ${i} not shown`);
+    delays.push(Date.now() - t0);
+  }
+  delays.sort((a, b) => a - b);
+  check(fs.readFileSync(file, "utf8") === source, "the preview needed a save");
+
+  // a slide in another file, both ways
+  const other = path.join(deck, "pages/more.md"), otherText = fs.readFileSync(other, "utf8");
+  run(`vim.cmd("edit! ${other}")`);
+  const place = at(otherText, "chameleon");
+  move(place.line, place.column + 2);
+  check(await waitFor(async () => (await afterMarker())?.startsWith("ameleon"), 4000), `cursor in an imported file: ${page.url()} shows "${await afterMarker()}"`);
+  // a new slide appears without a restart
+  run(`vim.cmd("buffer ${file}"); vim.api.nvim_buf_set_lines(0, -1, -1, false, {"", "---", "", "# Added wombat"})`);
+  move(lua("vim.api.nvim_buf_line_count(0)"), 8);
+  check(await waitFor(async () => (await afterMarker())?.startsWith("wombat"), 6000), `a new slide: ${page.url()} shows "${await afterMarker()}"`);
+  run(`vim.cmd("MdlpStop")`);
+  check(await waitFor(() => fetch(url).then(() => false, () => true), 3000), "Slidev still runs after :MdlpStop");
+  summary = `${words.length} words each way; typing → slide: median ${delays[5]} ms, worst ${delays.at(-1)} ms`;
+} catch (e) {
+  check(false, e.message);
+} finally {
+  await browser?.close();
+  kill();
+  fs.writeFileSync(file, source);
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+finish(summary);

@@ -1,0 +1,130 @@
+/** Runs the deck's own Slidev with one more Vite plugin, which shows unsaved text and syncs
+ * positions. `mdlp` starts it as `node --input-type=module`, with this file's text and talks to it
+ * in JSON lines: in `start`, `text`, `cursor`; out `url`, `click`, `error`. */
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
+
+/** Settings read only at startup, as in Slidev's `cli.ts`. */
+const RESTART_FIELDS = ["addons", "drawings", "record", "monaco", "pwa", "math", "typst", "twoslash", "routerMode", "fonts", "css", "comark", "mdc", "editor", "theme", "seoMeta"];
+const output = process.stdout.write.bind(process.stdout);
+const say = (msg) => output(`${JSON.stringify(msg)}\n`);
+// anything Slidev prints must not mix with messages
+process.stdout.write = process.stderr.write.bind(process.stderr);
+/** Unsaved text of files open in the editor. */
+const texts = new Map();
+let deck = null, server = null, options = null, cursor = null, isRestarting = false;
+
+/** The slide of file `file` that has line `line`, with its source text from its first line. */
+function slideAt(file, line) {
+  const { slides, markdownFiles } = options.data;
+  const k = slides.findIndex(({ source }) => path.resolve(source.filepath) === file && source.start <= line && line < Math.max(source.end, source.start + 1));
+  if (k < 0) return null;
+  const { source } = slides[k];
+  const lines = (texts.get(file) ?? markdownFiles[source.filepath].raw).split("\n");
+  // the part shown on the slide starts after the frontmatter
+  const start = Math.min(source.contentStart, source.end);
+  return { no: k + 1, file, start, lines: lines.slice(start, source.end) };
+}
+
+function sendCursor() {
+  const { file, line, column } = cursor ?? {};
+  const slide = server && file && slideAt(file, line);
+  if (!slide) return;
+  const n = line - slide.start;
+  const index = n < 0 ? 0 : slide.lines.slice(0, n).reduce((sum, l) => sum + l.length + 1, 0) + column;
+  server.ws.send("mdlp:reveal", { no: slide.no, source: slide.lines.join("\n"), index });
+}
+
+function plugin(match, client) {
+  const files = { "/@mdlp/match.js": match, "/@mdlp/client.js": client };
+  return {
+    name: "mdlp",
+    enforce: "pre",
+    resolveId: (id) => (id in files ? id : null),
+    load: (id) => files[id] ?? null,
+    transformIndexHtml: () => [{ tag: "script", attrs: { type: "module", src: "/@mdlp/client.js" }, injectTo: "body" }],
+    // runs before Slidev's own handler, which reads the text through `ctx.read`
+    handleHotUpdate(ctx) {
+      const text = texts.get(path.resolve(ctx.file));
+      if (text !== undefined) ctx.read = () => text;
+    },
+    configureServer({ ws }) {
+      ws.on("mdlp:ready", sendCursor);
+      ws.on("mdlp:click", ({ no, text, index }) => {
+        const source = options.data.slides[no - 1]?.source;
+        const slide = source && slideAt(path.resolve(source.filepath), source.start);
+        if (!slide) return;
+        const content = slide.lines.join("\n");
+        const before = content.slice(0, deck.transfer(deck.letters(text, false), deck.letters(content, true), index) ?? 0).split("\n");
+        say({ type: "click", file: slide.file, line: slide.start + before.length - 1, column: before.at(-1).length });
+      });
+    },
+  };
+}
+
+async function loadData(changed) {
+  const { slidev, entry } = deck;
+  const unsaved = {};
+  for (const file of Object.keys(options.data.markdownFiles)) {
+    const text = texts.get(path.resolve(file));
+    if (text !== undefined) unsaved[file] = text;
+  }
+  const loaded = await slidev.parser.load(options, entry, { ...changed, ...unsaved }, "dev");
+  const { themeMeta } = options.data;
+  const data = { ...loaded, themeMeta, config: slidev.parser.resolveConfig(loaded.headmatter, themeMeta, entry) };
+  const same = (field) => JSON.stringify(data.config[field]) === JSON.stringify(options.data.config[field]);
+  if (RESTART_FIELDS.every(same)) return data;
+  restart();
+  return false;
+}
+
+async function start() {
+  const { slidev, entry, match, client, port } = deck;
+  options = await slidev.resolveOptions({ entry }, "dev");
+  const viteOptions = { server: { host: "127.0.0.1", port }, logLevel: "warn", plugins: [plugin(match, client)] };
+  server = await slidev.createServer(options, viteOptions, { onRestart: restart, loadData });
+  await server.listen();
+  // keep the address after a restart, so open pages reconnect
+  deck.port = server.httpServer.address().port;
+  for (const file of texts.keys()) server.watcher.emit("change", file);
+}
+
+async function restart() {
+  if (isRestarting) return;
+  isRestarting = true;
+  await server?.close();
+  server = null;
+  await start().catch((e) => say({ type: "error", message: String(e.message ?? e) }));
+  isRestarting = false;
+}
+
+for await (const line of createInterface({ input: process.stdin })) {
+  const msg = JSON.parse(line);
+  if (msg.type === "start") {
+    try {
+      const { letters, transfer } = await import(`data:text/javascript,${encodeURIComponent(msg.match)}`);
+      // Slidev exports its main file to `import` only, which cannot look from the deck's folder
+      const manifest = createRequire(msg.entry).resolve("@slidev/cli/package.json");
+      const main = path.join(path.dirname(manifest), JSON.parse(fs.readFileSync(manifest, "utf8")).main);
+      deck = { ...msg, letters, transfer, slidev: await import(pathToFileURL(main)) };
+      process.chdir(path.dirname(msg.entry));
+      await start();
+      say({ type: "url", url: `http://127.0.0.1:${deck.port}/` });
+    } catch (e) {
+      say({ type: "error", message: String(e.message ?? e) });
+      process.exit(1);
+    }
+  } else if (msg.type === "text") {
+    if (msg.text === null) texts.delete(msg.file);
+    else texts.set(msg.file, msg.text);
+    server?.watcher.emit("change", msg.file);
+  } else {
+    cursor = msg;
+    sendCursor();
+  }
+}
+await server?.close();
+process.exit(0);

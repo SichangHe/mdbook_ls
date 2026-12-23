@@ -16,6 +16,17 @@ Language server that shows any Markdown file in the browser, in sync both ways; 
 - hovering a link to a heading, footnote or project Markdown file shows its target
 - files not open in the editor are checked on disk twice a second, only while shown
 
+Slidev decks (`mdlp/src/slides.rs`, `mdlp/slidev/`): 🧑 "I would like all the preview stuff we have to have bidirectional synchronization. ... This would include slidev, Markdown, and so on"
+- `:MdlpPreview` in a deck starts the deck's own installed Slidev with one more Vite plugin; the deck needs no change
+    - `deck_of` decides which deck a file belongs to: a file with `theme:` in its front matter, else the closest `slides.md`; READMEs are plain Markdown
+    - `mdlp` ↔ `serve.js` (Node): JSON lines; `serve.js` ↔ `client.js` (page): Vite's own websocket
+- unsaved text: the plugin replaces what Slidev reads on a change; settings read only at startup restart Slidev on the same port
+- positions: `match.js` matches 40 letters around the spot between the slide's source lines and its rendered text, since Slidev rewrites Markdown too much to track positions
+    - ties go to the place nearest in proportion; in formulas, the nearest text around
+    - cursor on a later click step: steps forward until it shows
+- clicks on links and buttons keep working; Alt+click goes to their source
+- opening the deck with plain `slidev`, e.g. to present, has none of this
+
 `mdlp/src/http.rs` serves 127.0.0.1 only
 - refuses requests from other websites (`Host`, `Origin`), hidden files, and files outside the root (closest folder with `.git`)
 - scripts inside documents do not run
@@ -26,4 +37,4 @@ Language server that shows any Markdown file in the browser, in sync both ways; 
 test: `cd mdlp/test && npm install`, `cargo build -p mdlp`, then `node mdlp/test/e2e.mjs [FILE.md]`: real Neovim and Chrome; exact cursor and clicks, typing delay, popups, file access
 - a real document as `FILE.md` must pass too
 
-not yet: Slidev, `{{#include}}`, images changing on disk, editors other than Neovim
+not yet: `{{#include}}`, images changing on disk, editors other than Neovim

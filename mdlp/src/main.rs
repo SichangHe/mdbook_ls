@@ -3,10 +3,12 @@
 //! One actor (`Server`) owns all state; stdin and HTTP connections send it `Msg`s.
 mod http;
 mod lsp;
+mod slides;
 mod text;
 
 use md_render::{Block, MathCache, Options, render};
 use serde_json::{Value, json};
+use slides::Slides;
 use std::{
     collections::HashMap,
     io::Write,
@@ -25,7 +27,7 @@ usage:
   mdlp FILE.md    preview FILE.md without an editor; clicks print FILE:LINE:COLUMN
   mdlp --version
 
-env: MDLP_PORT (viewer port, default random)";
+env: MDLP_PORT (viewer port, default random; slides use the next port)";
 
 pub enum Msg {
     Lsp(Value),
@@ -36,6 +38,8 @@ pub enum Msg {
     Render(PathBuf, Sender<String>),
     /// This byte of this document was clicked.
     Click(PathBuf, usize),
+    /// A message from the Slidev of this deck.
+    Slides(PathBuf, Value),
 }
 
 #[derive(Default)]
@@ -75,6 +79,7 @@ struct Server {
     /// Clicks go to standard output instead of an editor.
     is_standalone: bool,
     n_requests: u64,
+    slides: Option<Slides>,
 }
 
 fn main() {
@@ -91,6 +96,7 @@ fn main() {
         is_cursor_new: false,
         is_standalone: false,
         n_requests: 0,
+        slides: None,
     };
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => {
@@ -128,6 +134,16 @@ fn main() {
         }
     }
     server.run(&rx);
+}
+
+/// The viewer port the user set, or 0 for any.
+fn port_wanted() -> Result<u16, String> {
+    match std::env::var("MDLP_PORT") {
+        Ok(port) => port
+            .parse()
+            .map_err(|_| format!("MDLP_PORT is not a port: {port}")),
+        Err(_) => Ok(0),
+    }
 }
 
 /// The closest folder above `file` with a `.git`, else the file's own folder.
@@ -184,6 +200,7 @@ impl Server {
                 let _ = reply.send(html.collect());
             }
             Msg::Click(doc, at) => self.on_click(&doc, at),
+            Msg::Slides(deck, msg) => self.on_slides(&deck, &msg),
         }
         true
     }
@@ -251,6 +268,10 @@ impl Server {
             return;
         };
         let (line, column) = text::to_position(&doc.text, at);
+        self.show_in_editor(path, line, column);
+    }
+
+    fn show_in_editor(&mut self, path: &Path, line: usize, column: usize) {
         if self.is_standalone {
             println!("{}:{}:{}", path.display(), line + 1, column + 1);
             return;
@@ -268,17 +289,77 @@ impl Server {
         }));
     }
 
+    /// Handles a message from the Slidev of `deck`.
+    fn on_slides(&mut self, deck: &Path, msg: &Value) {
+        let Some(slides) = self.slides.as_mut().filter(|s| s.entry == deck) else {
+            return;
+        };
+        let number = |name: &str| msg[name].as_u64().unwrap_or(0) as usize;
+        match msg["type"].as_str().unwrap_or_default() {
+            "url" => {
+                slides.url = msg["url"].as_str().map(String::from);
+                for id in std::mem::take(&mut slides.waiting) {
+                    self.respond(&id, Ok(msg["url"].clone()));
+                }
+            }
+            "click" => {
+                let file = PathBuf::from(msg["file"].as_str().unwrap_or_default());
+                self.show_in_editor(&file, number("line"), number("column"));
+            }
+            kind => {
+                let reason = msg["message"].as_str().unwrap_or("it stopped");
+                let message = format!("Slidev: {reason}");
+                let waiting = std::mem::take(&mut slides.waiting);
+                if kind == "exit" {
+                    self.slides = None;
+                }
+                if waiting.is_empty() {
+                    self.send(json!({
+                        "method": "window/showMessage",
+                        "params": { "type": 1, "message": message },
+                    }));
+                }
+                for id in waiting {
+                    self.respond(&id, Err(message.clone()));
+                }
+            }
+        }
+    }
+
+    /// Answers request `id` with the address of `deck`'s slides, now or once Slidev is up.
+    fn open_slides(&mut self, id: &Value, deck: PathBuf) -> Result<(), String> {
+        if self.slides.as_ref().is_none_or(|s| s.entry != deck) {
+            // stop the other deck's Slidev first: they may share a port
+            self.slides = None;
+            let mut slides = Slides::start(deck, self.tx.clone())?;
+            for (file, doc) in self.docs.iter().filter(|(_, doc)| doc.is_open) {
+                slides.set_text(file, Some(&doc.text));
+            }
+            self.slides = Some(slides);
+        }
+        let Some(slides) = &mut self.slides else {
+            return Ok(());
+        };
+        match slides.url.clone() {
+            Some(url) => self.respond(id, Ok(url.into())),
+            None => slides.waiting.push(id.clone()),
+        }
+        Ok(())
+    }
+
+    fn respond(&self, id: &Value, result: Result<Value, String>) {
+        self.send(match result {
+            Ok(result) => json!({ "id": id, "result": result }),
+            Err(message) => json!({ "id": id, "error": { "code": -32803, "message": message } }),
+        });
+    }
+
     fn send(&self, msg: Value) {
         lsp::write(&mut std::io::stdout().lock(), msg);
     }
 
     fn listen(&mut self, css: Option<PathBuf>) -> Result<(), String> {
-        let port = match std::env::var("MDLP_PORT") {
-            Ok(port) => port
-                .parse()
-                .map_err(|_| format!("MDLP_PORT is not a port: {port}"))?,
-            Err(_) => 0,
-        };
+        let port = port_wanted()?;
         let listener = TcpListener::bind(("127.0.0.1", port))
             .map_err(|e| format!("cannot listen on port {port}: {e}"))?;
         self.port = Some(listener.local_addr().map_err(|e| e.to_string())?.port());
@@ -330,32 +411,45 @@ impl Server {
                     doc.is_open = false;
                     doc.modified = None;
                 }
+                if let Some(slides) = &mut self.slides {
+                    slides.set_text(&path(), None);
+                }
             }
             "mdlp/cursor" => {
                 let number = |name: &str| params["position"][name].as_u64().unwrap_or(0) as usize;
                 self.cursor = Some((path(), number("line"), number("character")));
                 self.is_cursor_new = true;
+                if let (Some(slides), Some((path, line, column))) = (&mut self.slides, &self.cursor)
+                {
+                    slides.set_cursor(path, *line, *column);
+                }
             }
             "workspace/executeCommand" => {
                 let uri = params["arguments"][0].as_str().unwrap_or_default();
-                result = self.url(&text::uri_to_path(uri)).map(Value::from);
+                let file = text::uri_to_path(uri);
+                let text = self.docs.get(&file).map_or("", |doc| &doc.text);
+                result = match slides::deck_of(&file, text) {
+                    Some(deck) => match self.open_slides(&msg["id"], deck) {
+                        Ok(()) => return true,
+                        Err(message) => Err(message),
+                    },
+                    None => self.url(&file).map(Value::from),
+                };
             }
             _ => {}
         }
         // only requests, which have both, are answered
         if let (Some(id), true) = (msg.get("id"), msg.get("method").is_some()) {
-            self.send(match result {
-                Ok(result) => json!({ "id": id, "result": result }),
-                Err(message) => {
-                    json!({ "id": id, "error": { "code": -32803, "message": message } })
-                }
-            });
+            self.respond(id, result);
         }
         true
     }
 
     fn set_text(&mut self, path: PathBuf, text: &Value) {
         if let Some(text) = text.as_str() {
+            if let Some(slides) = &mut self.slides {
+                slides.set_text(&path, Some(text));
+            }
             let doc = self.docs.entry(path).or_default();
             doc.is_open = true;
             doc.is_stale = true;

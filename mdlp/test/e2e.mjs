@@ -1,18 +1,14 @@
 /** End-to-end test with real Neovim, mdlp and Chrome; prints failures and a summary.
  * Usage: node mdlp/test/e2e.mjs [FILE.md]; MDLP_BIN and MDLP_CHROME choose the programs. */
-import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { CHROME, REPO, check, finish, startNvim, waitFor } from "./nvim.mjs";
 
-const REPO = path.resolve(import.meta.dirname, "../..");
-const BIN = process.env.MDLP_BIN ?? path.join(REPO, "target/debug/mdlp");
-const CHROME = process.env.MDLP_CHROME ?? execFileSync("which", ["google-chrome"]).toString().trim();
 const N_SAMPLES = 40;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mdlp-e2e-"));
 const dir = path.join(tmp, "docs");
-const sock = path.join(tmp, "nvim.sock");
 fs.mkdirSync(dir);
 fs.mkdirSync(path.join(tmp, ".git"));
 const fixture = fs.readFileSync(path.join(REPO, "md_render/tests/fixture.md"), "utf8");
@@ -24,36 +20,10 @@ fs.writeFileSync(path.join(dir, "other.md"), "# Other\n\nfirst\n\n## Second\n\ns
 fs.copyFileSync(path.join(REPO, "mdlp/test/pixel.png"), path.join(dir, "image.png"));
 fs.writeFileSync(path.join(tmp, "secret.txt"), "secret");
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-let n_failed = 0;
-const check = (ok, what) => {
-  if (ok) return;
-  n_failed++;
-  console.log("FAIL", what);
-};
-async function waitFor(probe, ms) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    const value = await probe();
-    if (value) return value;
-    await sleep(5);
-  }
-  return null;
-}
-
-fs.writeFileSync(path.join(tmp, "init.lua"), `
-vim.opt.rtp:prepend(${JSON.stringify(path.join(REPO, "editors/nvim"))})
-vim.opt.swapfile = false
-vim.ui.open = function(url) vim.g.mdlp_url = url; return {}, nil end
-require("mdlp").setup({ cmd = { ${JSON.stringify(BIN)} } })
-`);
-const nvim = spawn("nvim", ["--headless", "--listen", sock, "-u", path.join(tmp, "init.lua"), file], { stdio: "ignore" });
-const lua = (code) => JSON.parse(execFileSync("nvim", ["--server", sock, "--remote-expr", `json_encode(luaeval(${JSON.stringify(code)}))`]).toString() || "null");
-const run = (code) => lua(`(function() ${code} end)()`);
-let browser = null;
+const { lua, run, cursor, move, kill } = await startNvim(tmp, file);
+let browser = null, summary = "stopped early";
 
 try {
-  await waitFor(() => fs.existsSync(sock), 5000);
   check(lua("#vim.lsp.get_clients()") === 0, "mdlp started by itself");
   const source = fs.readFileSync(file, "utf8");
   const lines = source.split("\n");
@@ -68,7 +38,6 @@ try {
   await page.waitForSelector("#marker");
   check(await page.evaluate(() => { const r = document.getElementById("marker").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), "opened away from the cursor");
 
-  const cursor = () => lua("vim.api.nvim_win_get_cursor(0)");
   /** Text right after the marker, read back through the browser's own hit testing. */
   const afterMarker = () => page.evaluate(() => {
     const marker = document.getElementById("marker");
@@ -89,7 +58,7 @@ try {
   let n_forward = 0;
   for (const word of samples) {
     const { line, column } = at(word);
-    run(`vim.api.nvim_win_set_cursor(0, {${line}, ${column + 2}}); vim.api.nvim_exec_autocmds("CursorMoved", { buffer = 0 })`);
+    move(line, column + 2);
     if (await waitFor(async () => (await afterMarker())?.startsWith(word.slice(2)), 1000)) n_forward++;
     else console.log(`  cursor on "${word}" shows before "${await afterMarker()}"`);
   }
@@ -173,10 +142,10 @@ try {
   check(await get("/view/secret.txt", { Origin: "http://evil.example" }) === 403, "another website may read files");
   run(`vim.cmd("MdlpStop")`);
   check(await waitFor(() => fetch(base).then(() => false, () => true), 3000), "mdlp still runs after :MdlpStop");
-  console.log(`${n_failed} failed; ${samples.length} words each way; typing → page: median ${delays[10]?.toFixed(0)} ms, worst ${delays.at(-1)?.toFixed(0)} ms`);
+  summary = `${samples.length} words each way; typing → page: median ${delays[10]?.toFixed(0)} ms, worst ${delays.at(-1)?.toFixed(0)} ms`;
 } finally {
   await browser?.close();
-  nvim.kill("SIGKILL");
+  kill();
   fs.rmSync(tmp, { recursive: true, force: true });
 }
-process.exit(n_failed ? 1 : 0);
+finish(summary);

@@ -121,6 +121,8 @@ Shows Markdown in the browser while you type, without saving and without mdBook.
 The preview follows the cursor to the exact character, and clicking the preview
 moves the cursor there. Hover over a link to see its target. See
 [how it works](docs/mdlp.md).
+[Slidev](https://sli.dev) decks work the same way: `:MdlpPreview` in a deck runs
+its installed Slidev.
 
 Neovim 0.11+ with lazy.nvim; building needs Rust, `curl` and `tar`:
 
@@ -141,7 +143,8 @@ Neovim 0.11+ with lazy.nvim; building needs Rust, `curl` and `tar`:
 - In the browser, `[` and `]` go back and forward, and Alt+click on a link goes
     to its source.
 - Options for `setup`: `css` (a stylesheet to add), `cursor_delay_ms`.
-- Without an editor: `mdlp FILE.md`. `MDLP_PORT` fixes the port.
+- Without an editor: `mdlp FILE.md`. `MDLP_PORT` fixes the port;
+    slides use the next one.
 
 ## mdBook Incremental Preview
 
