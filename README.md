@@ -241,6 +241,14 @@ Please configure the log level by setting the `RUST_LOG` environment variable.
 
 I welcome high-quality issues and pull requests.
 
+🤖 [fmtm](https://github.com/SichangHe/fmtm) formats the Markdown in `docs/`
+before each commit.
+To switch this on, run once in each clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
 ## Future work
 
 - Unit tests so I do not need to test it in the editor on every commit.
