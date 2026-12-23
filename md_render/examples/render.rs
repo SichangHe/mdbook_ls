@@ -1,4 +1,4 @@
-//! `render [--map] FILE.md...`: writes each file's HTML beside `OUT_DIR/FILE.html`, in parallel.
+//! `render FILE.md...`: writes each file's HTML beside `OUT_DIR/FILE.html`, in parallel.
 use md_render::{MathCache, Options, render};
 use std::path::Path;
 
