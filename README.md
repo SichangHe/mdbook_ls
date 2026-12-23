@@ -172,10 +172,12 @@ It has basically the same functionality as `mdbook serve` but incremental:
 
 - Chapter changes are patched individually and pushed to the browser,
     without refresh.
-- 🤖 Full rebuilds happen when the `.gitignore`, `book.toml`, `SUMMARY.md`,
+- 🤖 Full rebuilds happen when the `book.toml`, `SUMMARY.md`,
     theme directory, a non-Markdown file in the source directory, or
     an additional JS or CSS file changes, or when preview is stopped and
     reopened.
+    A changed `.gitignore` should do the same but does not yet:
+    the preview never loads that file.
     <!-- NOTE: We need to rebuild on theme changes because of templates. -->
 - 🤖 Build artifacts, including copies of the source directory's assets, are
     stored in a temporary directory.

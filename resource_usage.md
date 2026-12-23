@@ -5,7 +5,7 @@ Read from the code on 2026-12-23 at `841440c`; peak RAM and build disk use are n
 
 ## Build and tests
 - Cargo writes dependencies, intermediate objects and binaries under `target/`; release builds use LTO
-- `mdlp/build.rs` downloads two npm tarballs (about 2 MB) and unpacks them, once per build directory
+- `mdlp/build.rs` downloads two npm tarballs (about 2 MB) and unpacks them, once each for debug and release builds
 - CI runs `cargo test --workspace`, `cargo clippy --workspace` and a format check; on a shared machine, use one Cargo job and one test thread
 - no `Cargo.lock` is tracked: review resolved build scripts and macros before building
 - `md_render`: the corpus test (`MD_CORPUS=DIR`) reads all Markdown under `DIR`, on 4 threads; the `render` example also uses 4
