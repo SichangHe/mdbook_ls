@@ -64,6 +64,9 @@ This would include slidev, Markdown, and so on"
     - what one component draws, e.g.
         a chart, moves whole; Markdown inside a component's tag moves on
         its own
+    - elements without text, e.g.
+        images, are found by file name, then by order among the slide's tags;
+        if neither fits, the copied text says the line is unknown
     - the agent writes regular CSS; any edit puts dragged elements back where
         the source has them
 - opening the deck with plain `slidev`, e.g. to present, has none of this

@@ -10,6 +10,9 @@ import { CHROME, check, finish, startNvim, waitFor } from "./nvim.mjs";
 const deck = path.join(import.meta.dirname, "deck");
 const file = process.argv[2] ? path.resolve(process.argv[2]) : path.join(deck, "slides.md");
 const source = fs.readFileSync(file, "utf8");
+const pictures = path.join(deck, "public");
+fs.mkdirSync(pictures, { recursive: true });
+for (const name of ["dot", "ring"]) fs.writeFileSync(path.join(pictures, `${name}.svg`), '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="teal"/></svg>');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mdlp-slides-"));
 const { lua, run, cursor, move, kill } = await startNvim(tmp, file);
 let browser = null, summary = "stopped early";
@@ -166,7 +169,35 @@ try {
     check(Math.abs(b.left - placed.left - 60) < 2 && Math.abs(b.top - placed.top - 40) < 2, `second drag moved by ${b.left - placed.left},${b.top - placed.top}`);
     check(Math.abs(noteAt(again)?.[0] - places[0] - 30) < 2, `second drag note: ${again}`);
   }
+  // images have no text: their own lines are named, not the slide's
+  const images = ["<!-- ![](/dot.svg) -->", "", "![first](/dot.svg)", "", '<img src="/ring.svg">', "", "Not drawn: `<img>`", "", '<img', '  src="/dot.svg">', "", `<img :src="'/ring' + '.svg'">`, "", "<img v-for=\"i in 2\" :src=\"'/ri' + 'ng.svg'\">"];
+  // the slide shows its left column first, whatever the source's order
+  const swapped = ["::right::", "", "![](/dot.svg)", "", "::default::", "", "![](/ring.svg)", ""].join("\n");
+  const drawnAt = [2, 4, 8];
+  const imageText = source.replace("2]]\" />\n", `2]]" />\n\n${images.join("\n")}\n`).replace(/# Second slide[^]*?hedgehog -->\n/, `${swapped}\n<!-- speaker note hedgehog -->\n`), firstLine = at(imageText, images[0]).line;
+  fs.writeFileSync(file, imageText);
+  const imageBox = (n, no = 1) => page.evaluate(([n, no]) => {
+    const img = document.querySelectorAll(`#slideshow [data-slidev-no="${no}"] img`)[n];
+    return img?.naturalWidth && img.checkVisibility() ? img.getBoundingClientRect().toJSON() : null;
+  }, [n, no]);
+  check(await waitFor(() => imageBox(3), 4000), "images not shown");
+  await new Promise((done) => setTimeout(done, 300));
+  for (const [n, offset] of drawnAt.entries()) {
+    const b = await imageBox(n), text = await drag(b.left + 5, b.top + 5, 200 + 40 * n, 0);
+    check(text?.split("\n").at(-1).includes(`slides.md line ${firstLine + offset} (slide 1), move <img>`), `image ${n} note, wanted line ${firstLine + offset}: ${text}`);
+  }
+  await page.evaluate(() => __slidev__.nav.go(2));
+  await waitFor(() => imageBox(1, 2), 4000);
+  await new Promise((done) => setTimeout(done, 600));
+  for (const [n, name] of ["ring", "dot"].entries()) {
+    const b = await imageBox(n, 2), text = await drag(b.left + 5, b.top + 5, 30, 90);
+    const wanted = imageText.split("\n").lastIndexOf(`![](/${name}.svg)`) + 1;
+    check(text?.split("\n").at(-1).includes(`slides.md line ${wanted} (slide 2), move <img> "${name}.svg"`), `swapped ${name} note, wanted line ${wanted}: ${text}`);
+  }
+  await page.evaluate(() => __slidev__.nav.go(1));
   fs.writeFileSync(file, source);
+  // else the editor still has the images' text, and asks before it writes
+  check(await waitFor(() => page.evaluate(() => !document.querySelector('#slideshow [data-slidev-no="1"] img')), 3000), "images removed from the file still shown");
   check(await waitFor(async () => Math.abs((await boxOf())?.left - box.left) < 2, 3000), "the original text saved again not shown");
 
   // typing, without saving
@@ -226,5 +257,6 @@ try {
   kill();
   if (!process.argv[2]) fs.writeFileSync(file, source);
   fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(pictures, { recursive: true, force: true });
 }
 finish(summary);

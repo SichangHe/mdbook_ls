@@ -78,25 +78,31 @@ function sourceOf({ no, text, index }) {
   return { file: slide.file, line: slide.start + before.length - 1, column: before.at(-1).length };
 }
 
-/** Comments and code blocks, whose tags draw nothing. */
-const NOT_DRAWN = /<!--[\s\S]*?-->|^[ \t]*(```|~~~)[\s\S]*?^[ \t]*\1/gm;
+/** Comments and code, whose tags draw nothing. */
+const NOT_DRAWN = /<!--[\s\S]*?-->|^[ \t]*(```|~~~)[\s\S]*?^[ \t]*\1|`[^`\n]+`/gm;
 
-/** Line of the `nth` tag of component `name` on the slide at `at`, else the line of `at`. */
-function tagLine({ file, line }, { name, nth }) {
-  const { start, lines } = slideAt(file, line);
+/** Line of a tag on the slide at `at`, null if not found: the `nthOfFile`th tag `name` that names
+ * `file`, else, e.g. for `:src="image"`, the `nth` tag `name`. Slots can show in another order than
+ * the source's, so the file comes first. `![]()` counts as `img`. */
+function tagLine({ file: source, line }, { name, nth, file, nthOfFile }) {
+  const { start, lines } = slideAt(source, line);
   const kebab = name.replace(/\B[A-Z]/g, "-$&").toLowerCase();
-  const drawn = lines.join("\n").replace(NOT_DRAWN, (text) => text.replace(/[^\n]/g, " ")).split("\n");
-  const tags = drawn.flatMap((text, i) => Array.from(text.matchAll(new RegExp(`<(${name}|${kebab})(?![\\w-])`, "g")), () => start + i));
-  return tags[nth] ?? line;
+  const drawn = lines.join("\n").replace(NOT_DRAWN, (text) => text.replace(/[^\n]/g, " "));
+  const image = name === "img" ? "|(?<!\\\\)!\\[[^\\]]*\\](?:\\([^)\\n]*)?" : "";
+  const tags = [...drawn.matchAll(new RegExp(`<(?:${name}|${kebab})(?![\\w-])[^>]*${image}`, "g"))];
+  const ofFile = file ? tags.filter(([tag]) => tag.includes(file) || tag.includes(encodeURI(file))) : [];
+  const tag = ofFile.length ? ofFile[nthOfFile] : tags[nth];
+  return tag ? start + drawn.slice(0, tag.index).split("\n").length - 1 : null;
 }
 
 /** What an agent needs to know of one dragged element. */
 function moveText({ what, tag, from, to, slide: [width, height], ...spot }) {
   const at = sourceOf(spot);
   if (!at) return null;
-  if (tag) at.line = tagLine(at, tag);
+  const line = tag ? tagLine(at, tag) : spot.index === null ? null : at.line;
   const file = path.relative(path.dirname(deck.entry), at.file);
-  return `In ${file} line ${at.line + 1} (slide ${spot.no}), move ${what} from x=${from.x} y=${from.y} to x=${to.x} y=${to.y}. It is ${to.width}×${to.height}; x and y are its top left corner on the ${width}×${height} px slide.`;
+  const place = line === null ? `on the slide starting at line ${at.line + 1}, exact line unknown` : `line ${line + 1}`;
+  return `In ${file} ${place} (slide ${spot.no}), move ${what} from x=${from.x} y=${from.y} to x=${to.x} y=${to.y}. It is ${to.width}×${to.height}; x and y are its top left corner on the ${width}×${height} px slide.`;
 }
 
 function plugin(match, client) {
@@ -104,6 +110,8 @@ function plugin(match, client) {
   return {
     name: "mdlp",
     enforce: "pre",
+    // images keep their file names, which tell the page's images apart
+    config: () => ({ build: { assetsInlineLimit: 0 } }),
     resolveId: (id) => (id in files ? id : null),
     load: (id) => files[id] ?? null,
     // not `transformIndexHtml`, which Slidev 52 does not run

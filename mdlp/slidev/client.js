@@ -116,6 +116,25 @@ function tagOf(component, slide) {
   return name && { name, nth: [...same].indexOf(component) };
 }
 
+/** Name of the file `element` shows, or "". */
+function fileOf(element) {
+  const src = element.currentSrc || element.src || "";
+  if (!/^https?:/.test(src)) return "";
+  const name = new URL(src).pathname.split("/").at(-1);
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
+/** The same for an element without text that the slide's own Markdown draws, e.g. an image. */
+function plainTagOf(element, slide) {
+  const isOwn = (el) => !componentOf(el) && (!el.__vnode || isSlide(el.__vnode.ctx));
+  const same = [...slide.querySelectorAll(element.localName)].filter(isOwn), file = fileOf(element);
+  return { name: element.localName, nth: same.indexOf(element), file, nthOfFile: same.filter((el) => fileOf(el) === file).indexOf(element) };
+}
+
 // 🧑 "I can drag elements in slide dev output. ... Give some sort of position"
 addEventListener("pointerdown", (event) => {
   isDragged = false;
@@ -152,8 +171,8 @@ addEventListener("pointerdown", (event) => {
     if (!isDragged) return;
     const { text, nodes } = readText(slide);
     const index = nodes.find(([, n]) => element.contains(n))?.[0] ?? null;
-    const tag = component && tagOf(component, slide);
-    const label = (element.innerText ?? element.textContent).trim().replace(/\s+/g, " ").slice(0, 60) || element.getAttribute("src") || "";
+    const tag = component ? tagOf(component, slide) : index === null ? plainTagOf(element, slide) : null;
+    const label = (element.innerText ?? element.textContent).trim().replace(/\s+/g, " ").slice(0, 60) || fileOf(element) || element.alt || "";
     const move = { no: +slide.dataset.slidevNo, text, index, tag, what: `<${tag?.name ?? element.tagName.toLowerCase()}> "${label}"`, from: { x: source.x, y: source.y }, to: slideBox(element, slide), slide: [slide.offsetWidth, slide.offsetHeight] };
     moved.set(element, { ...source, dragged: element.style.translate, move });
     hot.send("mdlp:move", Array.from(moved.values(), ({ move }) => move));
