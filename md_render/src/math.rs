@@ -168,11 +168,11 @@ fn scan(text: &str, start: usize) -> Vec<(Range<usize>, bool)> {
                 let Some(end) = math_end(text, at, display) else {
                     break;
                 };
-                // `$5 and $10`, `$HOME or $PATH`; `$a ⇒ $` is a formula
+                // `$5 and $10`, `$HOME or $PATH`, `$5 $\times$`; `$a ⇒ $` and `$\times$10` have formulas
                 let opens_next = bytes.get(end).is_some_and(|&next| {
-                    next.is_ascii_digit()
+                    next.is_ascii_digit() && !has_command(&text[at..end])
                         || bytes[end - 2].is_ascii_whitespace()
-                            && (next.is_ascii_alphabetic() || b"_{".contains(&next))
+                            && (next.is_ascii_alphabetic() || b"_{\\".contains(&next))
                 });
                 if !display && (opens_next || spans_paragraphs(&text[at..end])) {
                     at += 1;
@@ -192,13 +192,21 @@ fn scan(text: &str, start: usize) -> Vec<(Range<usize>, bool)> {
     found
 }
 
-/// Whether `tex` has a blank line or a list item's start outside `\begin...\end`, i.e. is not one
-/// formula.
+/// Whether `text` has a TeX command, e.g. `\times`, which prose hardly has.
+fn has_command(text: &str) -> bool {
+    text.as_bytes()
+        .windows(2)
+        .any(|pair| pair[0] == b'\\' && pair[1].is_ascii_alphabetic())
+}
+
+/// Whether `tex` has a blank line or, unless it has a command, a list item's start outside
+/// `\begin...\end`, i.e. is not one formula.
 fn spans_paragraphs(tex: &str) -> bool {
     let mut n_open = 0;
+    let can_be_list = !has_command(tex);
     tex.split('\n').enumerate().any(|(n, line)| {
         n_open += line.matches("\\begin").count() as i64 - line.matches("\\end").count() as i64;
-        n > 0 && n_open <= 0 && (line.trim().is_empty() || starts_item(line))
+        n > 0 && n_open <= 0 && (line.trim().is_empty() || can_be_list && starts_item(line))
     })
 }
 

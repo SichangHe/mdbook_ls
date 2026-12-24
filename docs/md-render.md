@@ -10,9 +10,13 @@ the website generator
     - deliberate difference: `$...$` cannot span paragraphs or list items,
         except inside `\begin...\end`, so
         two prices no longer make a red KaTeX error
-    - nor end at a `$` followed by a digit, or by a letter, `_` or `{` with
-        a space before: `$5 and $10`, `$HOME or $PATH`; unlike in Pandoc,
+    - nor end at a `$` followed by a digit, or by a letter, `_`, `{` or `\`
+        with a space before: `$5 and $10`, `$HOME or $PATH`; unlike in Pandoc,
         `$a ⇒ $` stays a formula, since the human's notes have these
+    - a TeX command inside, e.g.
+        `\times`, marks a formula: it can end before a digit, as in
+        `$\times$10`, and wrap onto a line that looks like a list item, as in
+        `$\alpha` newline `- b$`
     - YAML front matter is hidden
     - left out: `{{#include}}`, playground, Font Awesome, hidden lines except
         in Rust

@@ -135,6 +135,11 @@ fn hidden_and_literal_math() {
             .count()
             == 1
     );
+    let n_formulas = |source: &str| html(source).matches("\"katex\"").count();
+    assert_eq!(n_formulas("5$\\times$10 GB, $\\approx$3 s"), 2);
+    assert_eq!(n_formulas("costs $5 $\\times$ 3, or $10"), 1);
+    assert_eq!(n_formulas("so $a = \\alpha\n- b$ holds"), 1);
+    assert_eq!(n_formulas("- costs $5\n- $\\alpha$ costs $6\n"), 1);
     // looks like a placeholder, but is not one
     assert!(html("$x$\n\n    <m-0></m-€€\n").contains("€€"));
     assert!(html("`$x$` \\$5 and \\$6").contains("$x$"));
