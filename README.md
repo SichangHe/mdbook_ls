@@ -162,6 +162,12 @@ only patches the changed chapters, thus producing instant updates.
 
 ### Usage of mdBook Incremental Preview
 
+🤖 The installation above does not include this program. Install it with:
+
+```sh
+cargo install --git https://github.com/SichangHe/mdbook_ls mdbook_incremental_preview --features build-binary
+```
+
 At your project root, run:
 
 ```sh
