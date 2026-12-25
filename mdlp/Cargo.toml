@@ -1,6 +1,7 @@
 [package]
 name = "mdlp"
 version = "0.0.1"
+publish = false
 description = "Markdown live preview in the browser with exact two-way sync; language server"
 edition = "2024"
 license.workspace = true
