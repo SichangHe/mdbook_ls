@@ -103,6 +103,17 @@ const {chromium} = require('playwright');
   await fs.utimes(replacement,stamp,stamp);
   await fs.rename(replacement,path.join(root,'book.toml'));
   await page.waitForFunction(()=>document.title.includes('edited'),null,{timeout:5000});
+  if(process.platform !== 'win32'){
+   for(const title of ['first target','second target']){
+    const target = path.join(root,title+'.toml');
+    await fs.writeFile(target,bookConfig.replace('search',title));
+    await fs.symlink(target,replacement);
+    await fs.rename(replacement,path.join(root,'book.toml'));
+    await page.waitForFunction(t=>document.title.includes(t),title,{timeout:5000});
+    await fs.writeFile(target,bookConfig.replace('search',title+' edited'));
+    await page.waitForFunction(t=>document.title.includes(t),title+' edited',{timeout:5000});
+   }
+  }
   await fs.writeFile(path.join(root,'book.toml'),bookConfig.replace('title="search"','title="rebuilt search"'));
   await page.waitForTimeout(700);
   await page.reload();

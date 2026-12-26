@@ -233,6 +233,7 @@ impl Rebuilder {
         let src_dir = book.source_dir().to_path_buf();
         let src_dir_changed = src_dir != *self.src_dir;
         let theme_dir_changed = m.theme_dir != *theme_dir;
+        let config_target = self.book_toml.canonicalize().ok();
         let old_config = m.book.as_ref().map(|book| book.config());
         let extra_watch_dirs_changed = match &old_config {
             Some(old_config) => old_config.build.extra_watch_dirs != config.build.extra_watch_dirs,
@@ -256,6 +257,7 @@ impl Rebuilder {
         yield_now().await;
 
         if src_dir_changed
+            || config_target != m.config_target
             || theme_dir_changed
             || extra_watch_dirs_changed
             || additional_js_changed
@@ -295,6 +297,7 @@ impl Rebuilder {
                 )
             };
             m._debouncer_to_keep_watcher_alive = Some(block_n_yield(watch).await);
+            m.config_target = config_target;
         }
 
         if src_dir_changed || additional_js_changed || additional_css_changed || file_404_changed {
@@ -528,6 +531,7 @@ pub type PatchJoinSets = HashMap<PathBuf, TwoJoinSet<()>>;
 /// The mutable parts of [`Rebuilder`].
 #[derive(Default)]
 pub struct RebuilderMut {
+    config_target: Option<PathBuf>,
     rebuilding: bool,
     pending_rebuild: Option<bool>,
     contents: HashMap<PathBuf, String>,
