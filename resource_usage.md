@@ -24,6 +24,8 @@ Read from the code on 2026-12-23 at `841440c`; peak RAM and build disk use are n
 - the review build writes 1 build ID per full render and reads it on each live patch connection from a versioned page
 - external preprocessors that the book configures run as programs
 - a full rebuild renders the whole book into a temporary directory (under `TMPDIR`), copies the source directory's assets there and rewrites every HTML file; one runs at a time
+    - Linux check 2026-12-26 at `16f16b7`. The preview keeps the last good build during rendering and retains older builds while responses stream. Budget for 2 copies plus any pinned by slow clients. SIGKILL bypasses cleanup.
+    - With 1 chapter and an 8 MiB asset, 6 edits each wrote 9.25–9.27 MB according to process `wchar`, similar to `75835d8`. This includes sockets and temporary files on tmpfs, not a physical disk measurement.
 - each chapter patch (on edit or save) also renders into a new temporary directory, writing the theme's files and copying every non-Markdown source file
     - so disk writes while typing grow with the size of the book's assets; try it on a small book
 - stop the watcher and server after a check

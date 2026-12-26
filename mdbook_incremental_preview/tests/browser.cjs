@@ -138,7 +138,9 @@ const {chromium} = require('playwright');
    log += bytes;
    if(log.includes('loading and preprocessing the book')) break;
   }
-  assert.equal((await page.request.get(chapterUrl)).status(),200);
+  const previous = await page.request.get(chapterUrl);
+  assert.equal(previous.status(),200);
+  assert.match(await previous.text(),/third fragment/);
   await fs.unlink(template);
   await fs.writeFile(part,'fourth fragment');
   for(let n=0;n<100;n++){
