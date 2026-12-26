@@ -15,6 +15,7 @@ Read from the code on 2026-12-23 at `841440c`; peak RAM and build disk use are n
     - `browser.cjs`, `editors/nvim/test.lua` and the VS Code test (downloads VS Code) drive `mdbook-ls`
 
 ## `mdlp`
+- 2026-12-26 at `f607054`, debug build, 3,600 unsaved random edits in a 20 KB note with formulas, 20 ms requested between edits. Server RSS in KiB every 600 edits starting at 0 was 9,088, 12,980, 15,836, 16,872, 18,224, 18,308, 18,792. This accelerated run does not establish a memory bound.
 - renders only on edits, one core for milliseconds each; keeps up to 20,000 rendered formulas
 - polls only shown files that are not open in the editor, twice a second
 - writes nothing to disk itself; a Slidev deck adds a Node and Vite process, not measured
