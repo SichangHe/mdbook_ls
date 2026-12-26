@@ -6,7 +6,7 @@ const status = document.getElementById("status");
 const encoder = new TextEncoder();
 const n_bytes = (text) => encoder.encode(text).length;
 /** Source position that each block's `data-*` positions are relative to, by block element. */
-const starts = new Map();
+const starts = new WeakMap();
 /** Last cursor position from the editor. */
 let cursor = null;
 let isFirstReveal = true;
@@ -29,7 +29,6 @@ function update({ from, nOld, nRemoved, html, starts: positions }) {
   // a new connection sends the whole document again
   if (nOld === 0) main.replaceChildren();
   for (let i = 0; i < nRemoved; i++) {
-    starts.delete(main.children[from]);
     main.children[from].remove();
   }
   const next = main.children[from] ?? null;
