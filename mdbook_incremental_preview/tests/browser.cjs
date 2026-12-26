@@ -124,10 +124,11 @@ const {chromium} = require('playwright');
   await page.waitForFunction(()=>document.querySelector('main').textContent.includes('saved disk paragraph'));
   assert(!await page.locator('main').innerText().then(text=>text.includes('UNSAVED')));
   // Finish the next rebuild between fetching the page and opening its socket.
-  const {promise: delayed, resolve} = Promise.withResolvers();
+  const {promise: delayed, resolve, reject} = Promise.withResolvers();
   await page.route('**/websocket_live_patch.js',resolve,{times:1});
   await fs.writeFile(path.join(root,'.gitignore'),'more/\n');
-  const route = await delayed;
+  const timer = setTimeout(()=>reject(new Error('No live patch script request after .gitignore save')),5000);
+  const route = await delayed.finally(()=>clearTimeout(timer));
   await fs.writeFile(part,'fourth fragment');
   for(let n=0;n<100;n++){
    if((await (await page.request.get(chapterUrl)).text()).includes('fourth fragment')) break;

@@ -21,6 +21,7 @@ Read from the code on 2026-12-23 at `841440c`; peak RAM and build disk use are n
 - writes nothing to disk itself; a Slidev deck adds a Node and Vite process, not measured
 
 ## mdBook preview
+- the review build writes 1 build ID per full render and reads it on each live patch connection from a versioned page
 - external preprocessors that the book configures run as programs
 - a full rebuild renders the whole book into a temporary directory (under `TMPDIR`), copies the source directory's assets there and rewrites every HTML file; one runs at a time
 - each chapter patch (on edit or save) also renders into a new temporary directory, writing the theme's files and copying every non-Markdown source file
