@@ -148,10 +148,7 @@ fn check_config_saves(
     target: &Path,
     rx: std::sync::mpsc::Receiver<DebounceEventResult>,
 ) -> Result<()> {
-    for title in ["first", "second"] {
-        let tmp = target.with_extension("tmp");
-        std::fs::write(&tmp, format!("[book]\ntitle = '{title}'"))?;
-        std::fs::rename(tmp, target)?;
+    let wait_for_config = || -> Result<()> {
         loop {
             let events = rx
                 .recv_timeout(Duration::from_secs(3))?
@@ -160,13 +157,18 @@ fn check_config_saves(
                 break;
             }
         }
+        // One save can span batches; the rest must not count for the next save.
+        while rx.recv_timeout(DEBOUNCER_TIMEOUT * 10).is_ok() {}
+        Ok(())
+    };
+    for title in ["first", "second"] {
+        let tmp = target.with_extension("tmp");
+        std::fs::write(&tmp, format!("[book]\ntitle = '{title}'"))?;
+        std::fs::rename(tmp, target)?;
+        wait_for_config()?;
     }
     std::fs::write(config, "[book]\ntitle = 'edited'")?;
-    let events = rx
-        .recv_timeout(Duration::from_secs(3))?
-        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
-    assert!(events.iter().any(|event| event.path == config));
-    Ok(())
+    wait_for_config()
 }
 
 pub fn watch_file_changes<F>(
