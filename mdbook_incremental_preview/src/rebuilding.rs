@@ -89,8 +89,7 @@ impl Actor for Rebuilder {
             }
             RebuildInfo::RebuildFailed => self.finish_rebuild(env.ref_.clone()),
             RebuildInfo::ChangedPaths(paths) => {
-                // notify's access events also reach the mini debouncer; only changed
-                // metadata should trigger rebuilds, otherwise reads cause a loop.
+                // Only changed metadata should trigger rebuilds.
                 let paths: Vec<_> = paths
                     .into_iter()
                     .filter(|path| {
@@ -536,7 +535,7 @@ pub struct RebuilderMut {
     contents: HashMap<PathBuf, String>,
     pending_search: Option<SearchLocation>,
     open_browser_at: Option<PathBuf>,
-    _debouncer_to_keep_watcher_alive: Option<Debouncer<RecommendedWatcher>>,
+    _debouncer_to_keep_watcher_alive: Option<Debouncer<ChangeWatcher>>,
     book: Option<Arc<MDBookCore>>,
     maybe_gitignore: Option<(Gitignore, PathBuf)>,
     summary_md: PathBuf,

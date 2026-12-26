@@ -1,6 +1,81 @@
 use super::*;
+use notify::{
+    EventKind, Watcher,
+    event::{AccessKind, AccessMode},
+};
 
 const DEBOUNCER_TIMEOUT: Duration = Duration::from_millis(20);
+
+/// Discard reads before the debouncer loses the event kind.
+pub struct ChangeWatcher(RecommendedWatcher);
+
+impl Watcher for ChangeWatcher {
+    fn new<F: notify::EventHandler>(
+        mut handler: F,
+        config: notify::Config,
+    ) -> notify::Result<Self> {
+        RecommendedWatcher::new(
+            move |event: notify::Result<notify::Event>| {
+                if matches!(
+                    event.as_ref().map(|e| e.kind),
+                    Ok(EventKind::Access(
+                        AccessKind::Open(_)
+                            | AccessKind::Read
+                            | AccessKind::Close(AccessMode::Read)
+                    ))
+                ) {
+                    return;
+                }
+                handler.handle_event(event);
+            },
+            config,
+        )
+        .map(Self)
+    }
+
+    fn watch(&mut self, path: &Path, mode: notify::RecursiveMode) -> notify::Result<()> {
+        self.0.watch(path, mode)
+    }
+
+    fn unwatch(&mut self, path: &Path) -> notify::Result<()> {
+        self.0.unwatch(path)
+    }
+
+    fn kind() -> notify::WatcherKind {
+        RecommendedWatcher::kind()
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn reading_assets_does_not_trigger_rebuilds() -> Result<()> {
+    let root = tempdir()?;
+    let dir = root.path();
+    let asset = dir.join("image.svg");
+    let chapter = dir.join("chapter.md");
+    std::fs::write(&asset, "<svg/>")?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _watcher = watch_file_changes(
+        dir,
+        dir,
+        &dir.join("theme"),
+        &dir.join("book.toml"),
+        &[],
+        &[],
+        tx,
+    );
+    std::fs::read(&asset)?;
+    std::fs::write(&chapter, "# New")?;
+    loop {
+        let events = rx
+            .recv_timeout(Duration::from_secs(3))?
+            .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        assert!(!events.iter().any(|event| event.path == asset));
+        if events.iter().any(|event| event.path == chapter) {
+            return Ok(());
+        }
+    }
+}
 
 pub fn watch_file_changes<F>(
     book_root: &Path,
@@ -10,18 +85,19 @@ pub fn watch_file_changes<F>(
     extra_watch_dirs: &[PathBuf],
     additional_assets: &[PathBuf],
     event_handler: F,
-) -> Debouncer<RecommendedWatcher>
+) -> Debouncer<ChangeWatcher>
 where
     F: DebounceEventHandler,
 {
-    let mut debouncer = match notify_debouncer_mini::new_debouncer(DEBOUNCER_TIMEOUT, event_handler)
-    {
-        Ok(d) => d,
-        Err(err) => {
-            error!(?err, "Trying to watch files");
-            std::process::exit(1)
-        }
-    };
+    let config = notify_debouncer_mini::Config::default().with_timeout(DEBOUNCER_TIMEOUT);
+    let mut debouncer =
+        match notify_debouncer_mini::new_debouncer_opt::<_, ChangeWatcher>(config, event_handler) {
+            Ok(d) => d,
+            Err(err) => {
+                error!(?err, "Trying to watch files");
+                std::process::exit(1)
+            }
+        };
 
     let watcher = debouncer.watcher();
 
