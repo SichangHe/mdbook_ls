@@ -7,7 +7,7 @@ use notify::{
 const DEBOUNCER_TIMEOUT: Duration = Duration::from_millis(20);
 
 /// Discard reads before the debouncer loses the event kind.
-pub struct ChangeWatcher(RecommendedWatcher);
+pub(super) struct ChangeWatcher(RecommendedWatcher);
 
 impl Watcher for ChangeWatcher {
     fn new<F: notify::EventHandler>(
@@ -55,7 +55,7 @@ fn reading_assets_does_not_trigger_rebuilds() -> Result<()> {
     let chapter = dir.join("chapter.md");
     std::fs::write(&asset, "<svg/>")?;
     let (tx, rx) = std::sync::mpsc::channel();
-    let _watcher = watch_file_changes(
+    let _watcher = watch_with::<ChangeWatcher>(
         dir,
         dir,
         &dir.join("theme"),
@@ -87,7 +87,8 @@ fn watch_survives_replacing_book_toml() -> Result<()> {
     let config = dir.join("book.toml");
     std::fs::write(&config, "[book]")?;
     let (tx, rx) = std::sync::mpsc::channel();
-    let _watcher = watch_file_changes(dir, &src, &dir.join("theme"), &config, &[], &[], tx);
+    let _watcher: Debouncer<RecommendedWatcher> =
+        watch_file_changes(dir, &src, &dir.join("theme"), &config, &[], &[], tx);
     for title in ["first", "second"] {
         let tmp = dir.join("book.tmp");
         std::fs::write(&tmp, format!("[book]\ntitle = '{title}'"))?;
@@ -112,13 +113,33 @@ pub fn watch_file_changes<F>(
     extra_watch_dirs: &[PathBuf],
     additional_assets: &[PathBuf],
     event_handler: F,
-) -> Debouncer<ChangeWatcher>
+) -> Debouncer<RecommendedWatcher>
 where
     F: DebounceEventHandler,
 {
+    watch_with(
+        book_root,
+        src_dir,
+        theme_dir,
+        book_toml,
+        extra_watch_dirs,
+        additional_assets,
+        event_handler,
+    )
+}
+
+pub(super) fn watch_with<W: Watcher>(
+    book_root: &Path,
+    src_dir: &Path,
+    theme_dir: &Path,
+    book_toml: &Path,
+    extra_watch_dirs: &[PathBuf],
+    additional_assets: &[PathBuf],
+    event_handler: impl DebounceEventHandler,
+) -> Debouncer<W> {
     let config = notify_debouncer_mini::Config::default().with_timeout(DEBOUNCER_TIMEOUT);
     let mut debouncer =
-        match notify_debouncer_mini::new_debouncer_opt::<_, ChangeWatcher>(config, event_handler) {
+        match notify_debouncer_mini::new_debouncer_opt::<_, W>(config, event_handler) {
             Ok(d) => d,
             Err(err) => {
                 error!(?err, "Trying to watch files");

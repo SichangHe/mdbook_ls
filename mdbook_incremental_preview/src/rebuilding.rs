@@ -298,7 +298,7 @@ impl Rebuilder {
                 .cloned()
                 .collect();
             let watch = || {
-                watch_file_changes(
+                watch_with::<ChangeWatcher>(
                     &self.book_root,
                     &src_dir,
                     theme_dir,
