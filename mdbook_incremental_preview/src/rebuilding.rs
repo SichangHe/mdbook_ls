@@ -93,6 +93,14 @@ impl Actor for Rebuilder {
                 let paths: Vec<_> = paths
                     .into_iter()
                     .filter(|path| {
+                        let m = &self.mutables;
+                        if m.hbs_state.path2ctxs.contains_key(path.as_path())
+                            && m.ignored_paths
+                                .read()
+                                .is_ok_and(|paths| paths.contains(path))
+                        {
+                            return false;
+                        }
                         let stamp = std::fs::metadata(path)
                             .ok()
                             .map(|metadata| (metadata.modified().ok(), metadata.len()));
@@ -273,14 +281,10 @@ impl Rebuilder {
                 ?config.build.extra_watch_dirs,
                 "Reloading the file watcher.",
             );
-            let (env, ignored_paths) = (env.clone(), m.ignored_paths.clone());
+            let env = env.clone();
             let event_handler = move |events: Result<Vec<DebouncedEvent>, _>| match events {
                 Ok(events) if !events.is_empty() => {
-                    let paths = events.into_iter().map(|event| event.path);
-                    let paths = {
-                        let ignored_paths = ignored_paths.read().unwrap();
-                        paths.filter(|path| !ignored_paths.contains(path)).collect()
-                    };
+                    let paths = events.into_iter().map(|event| event.path).collect();
                     env.blocking_cast(RebuildInfo::ChangedPaths(paths))
                         .drop_result();
                 }
