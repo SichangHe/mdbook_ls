@@ -62,6 +62,15 @@ const {chromium} = require('playwright');
    await page.waitForFunction(expected=>getComputedStyle(document.body).getPropertyValue('--asset-version').trim()===expected && window.assetVersion===expected,version);
   }
   await page.waitForTimeout(500);
+  for (const [file,rules] of [['.gitignore','drafts/\n'],['.gitignore','private/\n'],['.gitignore',null],['src/.gitignore','drafts/\n']]) {
+   const ignore = path.join(root,file);
+   const reloaded = page.waitForEvent('load',{timeout:5000});
+   if (rules === null) await fs.unlink(ignore);
+   else await fs.writeFile(ignore,rules);
+   await reloaded;
+   await page.waitForFunction(()=>document.querySelector('main > p')?.textContent==='paragraph',null,{timeout:5000});
+  }
+  await page.waitForTimeout(500);
   await fs.writeFile(part,'second fragment');
   await page.waitForFunction(()=>document.querySelector('main')?.textContent.includes('second fragment'),null,{timeout:5000});
   await page.waitForFunction(()=>document.querySelector('main > p')?.textContent==='paragraph');

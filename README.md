@@ -183,8 +183,8 @@ It has basically the same functionality as `mdbook serve` but incremental:
     Markdown fragments used by `{{#include}}`), or
     an additional JS or CSS file changes, or when preview is stopped and
     reopened.
-    A changed `.gitignore` should do the same but does not yet:
-    the preview never loads that file.
+    Changes to `.gitignore` at the book root also trigger a full rebuild.
+    The preview does not filter file events using Git ignore rules.
     <!-- NOTE: We need to rebuild on theme changes because of templates. -->
 - 🤖 Build artifacts, including copies of the source directory's assets, are
     stored in a temporary directory.

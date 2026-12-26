@@ -113,20 +113,12 @@ impl Actor for Rebuilder {
                 }
                 info!(?paths, "Directories changed.");
                 let m = &mut self.mutables;
-                let full_rebuild = match &m.maybe_gitignore {
-                    Some((_, gitignore_path)) if paths.contains(gitignore_path) => {
-                        // Gitignore file changed,
-                        // update the gitignore and make a full rebuild.
-                        m.maybe_gitignore =
-                            block_n_yield(|| maybe_make_gitignore(&self.book_root)).await;
-                        debug!("Reloaded gitignore.");
-                        Some(false)
-                    }
+                let full_rebuild = if paths.contains(&self.book_toml) {
                     // `book.toml` changed, make a full rebuild,
                     // reload the watcher and the server.
-                    _ if paths.contains(&self.book_toml) => Some(true),
-                    // `Summary.md` or theme changed, make a full rebuild.
-                    _ if paths.contains(&m.summary_md)
+                    Some(true)
+                } else if paths.contains(&m.summary_md)
+                        || paths.contains(&self.book_root.join(".gitignore"))
                         || paths.iter().any(|path| path.starts_with(&m.theme_dir))
                         // 🧑 "update ... mdbook_ls ... to track the latest mdbook version"
                         || paths.iter().any(|path| {
@@ -136,11 +128,11 @@ impl Actor for Rebuilder {
                                 || m.html_config.additional_js.iter()
                                     .chain(&m.html_config.additional_css)
                                     .any(|asset| self.book_root.join(asset) == *path)
-                        }) =>
-                    {
-                        Some(false)
-                    }
-                    _ => None,
+                        })
+                {
+                    Some(false)
+                } else {
+                    None
                 };
                 debug!(full_rebuild);
                 match full_rebuild {
@@ -279,7 +271,16 @@ impl Rebuilder {
             let env = env.clone();
             let event_handler = move |events: Result<Vec<DebouncedEvent>, _>| match events {
                 Ok(events) if !events.is_empty() => {
-                    let paths = events.into_iter().map(|event| event.path).collect();
+                    // A creation and write can produce both continuous and final
+                    // events. Reloading twice can serve a half-built page.
+                    let paths = events
+                        .into_iter()
+                        .filter(|event| {
+                            event.path.file_name() != Some(OsStr::new(".gitignore"))
+                                || event.kind == notify_debouncer_mini::DebouncedEventKind::Any
+                        })
+                        .map(|event| event.path)
+                        .collect();
                     env.blocking_cast(watch_message(paths)).drop_result();
                 }
                 Ok(_) => {}
@@ -524,7 +525,6 @@ pub struct RebuilderMut {
     open_browser_at: Option<PathBuf>,
     _debouncer_to_keep_watcher_alive: Option<Debouncer<ChangeWatcher>>,
     book: Option<Arc<MDBookCore>>,
-    maybe_gitignore: Option<(Gitignore, PathBuf)>,
     summary_md: PathBuf,
     theme_dir: PathBuf,
     html_config: HtmlConfig,
