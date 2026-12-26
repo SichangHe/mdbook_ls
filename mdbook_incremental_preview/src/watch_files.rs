@@ -3,6 +3,7 @@ use notify::{
     event::{AccessKind, AccessMode},
     EventKind, Watcher,
 };
+use notify_debouncer_mini::DebounceEventResult;
 
 const DEBOUNCER_TIMEOUT: Duration = Duration::from_millis(20);
 
@@ -121,20 +122,7 @@ fn watch_survives_replacing_book_toml() -> Result<()> {
     let (tx, rx) = std::sync::mpsc::channel();
     let _watcher: Debouncer<RecommendedWatcher> =
         watch_file_changes(dir, &src, &dir.join("theme"), &config, &[], &[], tx);
-    for title in ["first", "second"] {
-        let tmp = dir.join("book.tmp");
-        std::fs::write(&tmp, format!("[book]\ntitle = '{title}'"))?;
-        std::fs::rename(tmp, &config)?;
-        loop {
-            let events = rx
-                .recv_timeout(Duration::from_secs(3))?
-                .map_err(|e| anyhow::anyhow!("{e:?}"))?;
-            if events.iter().any(|event| event.path == config) {
-                break;
-            }
-        }
-    }
-    Ok(())
+    check_config_saves(&config, &config, rx)
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -147,11 +135,33 @@ fn watch_symlinked_book_toml() -> Result<()> {
     let target = root.path().join("settings.toml");
     std::fs::write(&target, "[book]")?;
     let config = dir.join("book.toml");
-    std::os::unix::fs::symlink(target, &config)?;
+    std::os::unix::fs::symlink(&target, &config)?;
     let (tx, rx) = std::sync::mpsc::channel();
     let _watcher =
         watch_with::<ChangeWatcher>(&dir, &src, &dir.join("theme"), &config, &[], &[], tx);
-    std::fs::write(&config, "[book]\ntitle = 'edited'")?;
+    check_config_saves(&config, &target, rx)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+fn check_config_saves(
+    config: &Path,
+    target: &Path,
+    rx: std::sync::mpsc::Receiver<DebounceEventResult>,
+) -> Result<()> {
+    for title in ["first", "second"] {
+        let tmp = target.with_extension("tmp");
+        std::fs::write(&tmp, format!("[book]\ntitle = '{title}'"))?;
+        std::fs::rename(tmp, target)?;
+        loop {
+            let events = rx
+                .recv_timeout(Duration::from_secs(3))?
+                .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+            if events.iter().any(|event| event.path == config) {
+                break;
+            }
+        }
+    }
+    std::fs::write(config, "[book]\ntitle = 'edited'")?;
     let events = rx
         .recv_timeout(Duration::from_secs(3))?
         .map_err(|e| anyhow::anyhow!("{e:?}"))?;
@@ -189,17 +199,35 @@ pub(super) fn watch_with<W: Watcher>(
     book_toml: &Path,
     extra_watch_dirs: &[PathBuf],
     additional_assets: &[PathBuf],
-    event_handler: impl DebounceEventHandler,
+    mut event_handler: impl DebounceEventHandler,
 ) -> Debouncer<W> {
-    let config = notify_debouncer_mini::Config::default().with_timeout(DEBOUNCER_TIMEOUT);
-    let mut debouncer =
-        match notify_debouncer_mini::new_debouncer_opt::<_, W>(config, event_handler) {
-            Ok(d) => d,
-            Err(err) => {
-                error!(?err, "Trying to watch files");
-                std::process::exit(1)
+    let target = book_toml
+        .is_symlink()
+        .then(|| book_toml.canonicalize().ok())
+        .flatten();
+    let target_parent = target
+        .as_deref()
+        .and_then(Path::parent)
+        .map(Path::to_path_buf);
+    let config_path = book_toml.to_path_buf();
+    let forward = move |mut events: DebounceEventResult| {
+        if let (Some(target), Ok(changes)) = (&target, &mut events) {
+            for change in changes {
+                if change.path == *target {
+                    change.path.clone_from(&config_path);
+                }
             }
-        };
+        }
+        event_handler.handle_event(events);
+    };
+    let config = notify_debouncer_mini::Config::default().with_timeout(DEBOUNCER_TIMEOUT);
+    let mut debouncer = match notify_debouncer_mini::new_debouncer_opt::<_, W>(config, forward) {
+        Ok(d) => d,
+        Err(err) => {
+            error!(?err, "Trying to watch files");
+            std::process::exit(1)
+        }
+    };
 
     let watcher = debouncer.watcher();
 
@@ -207,6 +235,7 @@ pub(super) fn watch_with<W: Watcher>(
         .iter()
         .filter_map(|asset| book_root.join(asset).parent().map(Path::to_path_buf))
         .chain(book_toml.parent().map(Path::to_path_buf))
+        .chain(target_parent)
         .collect();
     for parent in parents {
         if let Err(err) = watcher.watch(&parent, NonRecursive) {
@@ -226,9 +255,6 @@ pub(super) fn watch_with<W: Watcher>(
     };
 
     let _ = watcher.watch(theme_dir, Recursive);
-    if book_toml.is_symlink() {
-        let _ = watcher.watch(book_toml, NonRecursive);
-    }
 
     for dir in extra_watch_dirs {
         let path = book_root.join(dir);
