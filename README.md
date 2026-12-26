@@ -179,7 +179,8 @@ It has basically the same functionality as `mdbook serve` but incremental:
 - Chapter changes are patched individually and pushed to the browser,
     without refresh.
 - 🤖 Full rebuilds happen when the `book.toml`, `SUMMARY.md`,
-    theme directory, a non-Markdown file in the source directory, or
+    theme directory, a source file outside the chapter list (including
+    Markdown fragments used by `{{#include}}`), or
     an additional JS or CSS file changes, or when preview is stopped and
     reopened.
     A changed `.gitignore` should do the same but does not yet:

@@ -13,7 +13,9 @@ const {chromium} = require('playwright');
  await fs.writeFile(path.join(root,'custom.css'), 'body { --asset-version: original; }');
  await fs.writeFile(path.join(root,'custom.js'), 'window.assetVersion = "original";');
  await fs.writeFile(path.join(root,'src/SUMMARY.md'), '# Summary\n\n- [Chapter](<chapter #?.md>)\n');
- const text = '# heading\n\nparagraph\n\n- list item\n\n```rust\nlet x = 1;\n```\n\n    indented code\n\n---\n';
+ const part = path.join(root,'src/part.md');
+ await fs.writeFile(part,'first fragment');
+ const text = '# heading\n\nparagraph\n\n- list item\n\n```rust\nlet x = 1;\n```\n\n    indented code\n\n---\n\n{{#include part.md}}\n';
  const chapter = path.join(root,'src/chapter #?.md');
  const chapterUri = pathToFileURL(chapter).href;
  const chapterUrl = 'http://127.0.0.1:33029/chapter%20%23%3F.html';
@@ -35,6 +37,7 @@ const {chromium} = require('playwright');
   for(let n=0;n<100;n++){try{await page.goto(chapterUrl);break;}catch(e){await new Promise(r=>setTimeout(r,100));}}
   await page.waitForSelector('main h1');
   await page.waitForFunction(()=>document.querySelector('main > p')?.textContent==='paragraph');
+  await page.waitForFunction(()=>document.querySelector('main').textContent.includes('first fragment'));
   const assetUrl = 'http://127.0.0.1:33029/image.svg';
   assert((await (await page.request.get(assetUrl)).text()).includes('original asset'));
   await fs.writeFile(asset,'<svg xmlns="http://www.w3.org/2000/svg"><title>updated asset</title></svg>');
@@ -57,6 +60,9 @@ const {chromium} = require('playwright');
    await page.waitForFunction(expected=>getComputedStyle(document.body).getPropertyValue('--asset-version').trim()===expected && window.assetVersion===expected,version);
   }
   await page.waitForTimeout(500);
+  await fs.writeFile(part,'second fragment');
+  await page.waitForFunction(()=>document.querySelector('main')?.textContent.includes('second fragment'),null,{timeout:5000});
+  await page.waitForFunction(()=>document.querySelector('main > p')?.textContent==='paragraph');
   for(const [selector,line] of [['main h1',0],['main > p',2],['main li',4],['main pre',6],['main pre:nth-of-type(2)',10],['main hr',12]]){
    const initial=events.length;await page.locator(selector).first().click({modifiers:['Control']});
    await page.waitForTimeout(100);const event=events.slice(initial).find(x=>x.method==='mdbook/reverseSearch');assert(event,selector);assert.equal(event.params.position.line,line,selector);
