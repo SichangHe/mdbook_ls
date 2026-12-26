@@ -17,7 +17,8 @@ function makeBlock(html) {
   block.innerHTML = html;
   for (const code of block.querySelectorAll('pre code[class*="language-"]')) {
     // leaves the text, and so the line positions, as they are
-    if (hljs.getLanguage(code.className.match(/language-(\S+)/)[1])) hljs.highlightElement(code);
+    const language = code.className.match(/\blanguage-(\S+)/)?.[1];
+    if (language && hljs.getLanguage(language)) hljs.highlightElement(code);
   }
   for (const link of block.querySelectorAll("a[href]")) {
     if (link.origin !== location.origin) link.target = "_blank";

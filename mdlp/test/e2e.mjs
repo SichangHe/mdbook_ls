@@ -142,6 +142,9 @@ try {
     check(await waitFor(() => page.url().includes("main.md"), 2000), "preview did not come back with the editor");
   }
   const base = new URL(url).origin;
+  fs.writeFileSync(path.join(dir, "broken.md"), '<pre><code class="language-">unfinished</code></pre>\n\nafter-code');
+  await page.goto(base + "/view/docs/broken.md");
+  check(await waitFor(() => page.locator("main").textContent().then(t => t.includes("after-code")), 2000), "empty language stops rendering");
   await page.goto(`${base}/view/docs/frame.md`);
   await page.frameLocator("iframe").getByText("framed").waitFor();
   await new Promise((done) => setTimeout(done, 300));
