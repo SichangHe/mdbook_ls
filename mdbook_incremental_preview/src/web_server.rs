@@ -1,13 +1,38 @@
 use super::*;
+use warp::hyper::{
+    service::{make_service_fn, service_fn, Service},
+    Body, Server,
+};
+
+#[derive(Clone)]
+pub struct BuildDir(
+    pub(crate) PathBuf,
+    pub(crate) Option<watch::Receiver<Option<Arc<TempDir>>>>,
+);
+
+impl From<PathBuf> for BuildDir {
+    fn from(path: PathBuf) -> Self {
+        Self(path, None)
+    }
+}
+
+impl BuildDir {
+    fn snapshot(&self) -> (PathBuf, Option<Arc<TempDir>>) {
+        let dir = self.1.as_ref().and_then(|rx| rx.borrow().clone());
+        let path = dir.as_ref().map_or(self.0.as_path(), |dir| dir.path());
+        (path.to_owned(), dir)
+    }
+}
 
 pub async fn serve_reloading(
     address: SocketAddr,
-    build_dir: PathBuf,
+    build_dir: impl Into<BuildDir>,
     mut info_rx: mpsc::Receiver<ServeInfo>,
     patch_registry_ref: ActorRef<PatchRegistry>,
     reverse_search: Option<mpsc::Sender<SearchLocation>>,
     forward_search: broadcast::Sender<String>,
 ) {
+    let build_dir = build_dir.into();
     let Some(mut info) = info_rx.recv().await else {
         error!("Did not start server because all info senders have been dropped.");
         return;
@@ -44,7 +69,7 @@ pub struct ServeInfo {
 }
 
 pub async fn serve(
-    build_dir: PathBuf,
+    build_dir: impl Into<BuildDir>,
     address: SocketAddr,
     info: ServeInfo,
     patch_registry_ref: ActorRef<PatchRegistry>,
@@ -102,7 +127,8 @@ pub async fn serve(
 
     // Handle WebSockets for live-patching.
     let p_ref = patch_registry_ref.clone();
-    let build_id = build_dir.join(BUILD_ID);
+    let build_dir = build_dir.into();
+    let current = build_dir.clone();
     let live_patch = warp::path(LIVE_PATCH_WEBSOCKET_PATH)
         .and(warp::path::tail())
         .and(warp::query::<HashMap<String, String>>())
@@ -110,14 +136,14 @@ pub async fn serve(
         .and(warp::any().map(move || p_ref.clone()))
         .map(
             move |tail: Tail, query: HashMap<String, String>, ws: Ws, patch_registry_ref| {
-                let build_id = build_id.clone();
+                let current = current.clone();
                 ws.on_upgrade(move |mut ws| async move {
                     if let Err(err) = handle_ws(
                         tail.as_str(),
                         &mut ws,
                         patch_registry_ref,
                         query.get("build"),
-                        &build_id,
+                        current,
                     )
                     .await
                     {
@@ -129,36 +155,66 @@ pub async fn serve(
             },
         );
 
-    let patched_dir = build_dir.clone();
-    let build_artifact = warp::get()
-        .and(warp::path::full())
-        .and(warp::any().map(move || (patch_registry_ref.clone(), patched_dir.clone())))
-        .and_then(filter_patched_path)
-        .or(warp::fs::dir(build_dir.clone()))
-        .with(warp::reply::with::header("Cache-Control", "no-store"));
+    // Snapshot per request, including on existing keep-alive connections.
+    let request = move |req| {
+        let (build_dir, keep_alive) = build_dir.snapshot();
+        let (search, live_patch, src_dir) = (search.clone(), live_patch.clone(), src_dir.clone());
+        let file_404 = if keep_alive.is_some() {
+            build_dir.join(&file_404)
+        } else {
+            file_404.clone()
+        };
+        let patch_registry_ref = patch_registry_ref.clone();
+        let patched_dir = build_dir.clone();
+        let build_artifact = warp::get()
+            .and(warp::path::full())
+            .and(warp::any().map(move || (patch_registry_ref.clone(), patched_dir.clone())))
+            .and_then(filter_patched_path)
+            .or(warp::fs::dir(build_dir.clone()))
+            .with(warp::reply::with::header("Cache-Control", "no-store"));
 
-    let no_copy_files_except_ext = warp::path::full()
-        .and_then(move |full_path: FullPath| async move {
-            match full_path.as_str().ends_with(".md") {
-                true => Err(warp::reject::not_found()),
-                false => Ok(()),
-            }
-        })
-        .untuple_one()
-        .and(warp::fs::dir(src_dir));
+        let no_copy_files_except_ext = warp::path::full()
+            .and_then(move |full_path: FullPath| async move {
+                match full_path.as_str().ends_with(".md") {
+                    true => Err(warp::reject::not_found()),
+                    false => Ok(()),
+                }
+            })
+            .untuple_one()
+            .and(warp::fs::dir(src_dir));
 
-    // The fallback route for 404 errors
-    let fallback_route = warp::fs::file(file_404)
-        .map(|reply| warp::reply::with_status(reply, warp::http::StatusCode::NOT_FOUND));
-    let routes = search
-        .or(live_patch)
-        .or(build_artifact)
-        .or(live_patch_script_filter())
-        // Fall back to the source directory for assets.
-        .or(no_copy_files_except_ext)
-        .or(fallback_route);
+        // The fallback route for 404 errors
+        let fallback_route = warp::fs::file(file_404)
+            .map(|reply| warp::reply::with_status(reply, warp::http::StatusCode::NOT_FOUND));
+        let routes = search
+            .or(live_patch)
+            .or(build_artifact)
+            .or(live_patch_script_filter())
+            // Fall back to the source directory for assets.
+            .or(no_copy_files_except_ext)
+            .or(fallback_route);
 
-    warp::serve(routes).try_bind(address).await;
+        async move {
+            let response = warp::service(routes).call(req).await?;
+            Ok::<_, std::convert::Infallible>(response.map(move |body| {
+                Body::wrap_stream(body.map(move |chunk| {
+                    let _guard = &keep_alive;
+                    chunk
+                }))
+            }))
+        }
+    };
+    let service = service_fn(request);
+    let make = make_service_fn(move |_| {
+        std::future::ready(Ok::<_, std::convert::Infallible>(service.clone()))
+    });
+    let result = match Server::try_bind(&address) {
+        Ok(server) => server.serve(make).await,
+        Err(err) => Err(err),
+    };
+    if let Err(err) = result {
+        error!(?err, "Serving preview");
+    }
 }
 
 /// Handle live patching at the canonical `path` that may start with `/`,
@@ -168,7 +224,7 @@ async fn handle_ws(
     ws: &mut WebSocket,
     patch_registry_ref: ActorRef<PatchRegistry>,
     page_build: Option<&String>,
-    build_id: &Path,
+    current: BuildDir,
 ) -> Result<()> {
     let decoded = decode_chapter_path(path)?;
     let path = decoded.as_path();
@@ -183,7 +239,8 @@ async fn handle_ws(
 
     // Subscribe before checking for rebuilds missed since the HTML request.
     if let Some(page) = page_build {
-        if fs::read_to_string(build_id)
+        let (dir, _guard) = current.snapshot();
+        if fs::read_to_string(dir.join(BUILD_ID))
             .await
             .is_ok_and(|id| !id.is_empty() && id != *page)
         {

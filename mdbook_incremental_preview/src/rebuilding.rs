@@ -7,6 +7,7 @@ use crate::source_search::encode_url_path;
 pub struct Rebuilder {
     book_root: Arc<Path>,
     build_dir: Arc<Path>,
+    pub(crate) publish: Option<watch::Sender<Option<Arc<TempDir>>>>,
     socket_address: SocketAddr,
     info_tx: mpsc::Sender<ServeInfo>,
     patch_registry_ref: ActorRef<PatchRegistry>,
@@ -49,6 +50,7 @@ impl Actor for Rebuilder {
                 _ = self.mutables.rebuild_join_set.spawn(load_book(
                     self.book_root.clone(),
                     self.build_dir.clone(),
+                    self.publish.clone(),
                     reload,
                     env.ref_.clone(),
                 ));
@@ -303,7 +305,11 @@ impl Rebuilder {
         if src_dir_changed || additional_js_changed || additional_css_changed || file_404_changed {
             let input_404 = html_config.get_404_output_file();
             let relative_404_path = Path::new(&input_404).with_extension("html");
-            let file_404 = self.build_dir.join(relative_404_path);
+            let file_404 = if self.publish.is_some() {
+                relative_404_path
+            } else {
+                self.build_dir.join(relative_404_path)
+            };
             info!(
                 ?src_dir,
                 ?html_config.additional_js,
@@ -399,6 +405,7 @@ impl Rebuilder {
         Self {
             book_root,
             build_dir,
+            publish: None,
             socket_address,
             info_tx,
             patch_registry_ref,
@@ -470,12 +477,14 @@ pub async fn patch_chapter_w_content(
 async fn load_book(
     book_root: Arc<Path>,
     build_dir: Arc<Path>,
+    publish: Option<watch::Sender<Option<Arc<TempDir>>>>,
     reload: bool,
     env: ActorRef<Rebuilder>,
 ) {
     if let Err(err) = try_load_book(
         &book_root,
         &build_dir,
+        publish,
         reload,
         Default::default(),
         env.clone(),
@@ -490,16 +499,25 @@ async fn load_book(
 async fn try_load_book(
     book_root: &Path,
     build_dir: &Path,
+    publish: Option<watch::Sender<Option<Arc<TempDir>>>>,
     reload: bool,
     mut hbs_state: HtmlHbsState,
     env: ActorRef<Rebuilder>,
 ) -> Result<()> {
     let mut book = block_n_yield(|| MDBook::load(book_root)).await?;
     config_book_for_live_reload(&mut book).context("configuring the book for live reload")?;
-    let render_context = block_n_yield(|| make_render_context(&book, build_dir)).await?;
+    let staging = publish
+        .as_ref()
+        .map(|_| tempfile::tempdir_in(build_dir))
+        .transpose()?;
+    let destination = staging.as_ref().map_or(build_dir, TempDir::path);
+    let render_context = block_n_yield(|| make_render_context(&book, destination)).await?;
     let (html_config, theme_dir) =
         block_n_yield(|| html_config_n_theme_dir(&render_context)).await?;
     hbs_state.full_render(render_context).await?;
+    if let (Some(publish), Some(dir)) = (publish, staging) {
+        publish.send_replace(Some(Arc::new(dir)));
+    }
     info!(
         ?theme_dir,
         len_rendering_path2ctxs = hbs_state.path2ctxs.len(),

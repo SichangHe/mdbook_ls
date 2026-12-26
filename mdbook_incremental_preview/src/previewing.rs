@@ -51,7 +51,8 @@ impl Previewer {
         let (info_tx, info_rx) = mpsc::channel(8);
         info!(?self.socket_address, ?self.open_browser_at, "Starting live patching.");
 
-        let rebuilder = Rebuilder::new(
+        let (publish, current) = watch::channel(None);
+        let mut rebuilder = Rebuilder::new(
             self.book_root.clone(),
             self.build_dir().into(),
             self.socket_address,
@@ -64,6 +65,7 @@ impl Previewer {
                 self.contents.clone(),
             ),
         );
+        rebuilder.publish = Some(publish);
         yield_now().await;
         let (handle, rebuilder_ref) =
             rebuilder.spawn_with_token(env.cancellation_token.child_token());
@@ -74,7 +76,7 @@ impl Previewer {
         yield_now().await;
         self.server = Some(spawn(serve_reloading(
             self.socket_address,
-            self.build_dir().to_owned(),
+            BuildDir(self.build_dir().to_owned(), Some(current)),
             info_rx,
             self.get_or_make_patch_registry(env),
             self.reverse_search.clone(),

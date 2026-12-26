@@ -8,6 +8,7 @@ const {chromium} = require('playwright');
 (async () => {
  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mdbook-search-browser-'));
  await fs.mkdir(path.join(root,'src'));
+ await fs.mkdir(path.join(root,'theme'));
  const bookConfig = '[book]\ntitle="search"\n[output.html]\nadditional-css=["custom.css"]\nadditional-js=["custom.js"]\n';
  await fs.writeFile(path.join(root,'book.toml'), bookConfig);
  const stamp = new Date('2026-01-01T00:00:00Z');
@@ -129,9 +130,21 @@ const {chromium} = require('playwright');
   await fs.writeFile(path.join(root,'.gitignore'),'more/\n');
   const timer = setTimeout(()=>reject(new Error('No live patch script request after .gitignore save')),5000);
   const route = await delayed.finally(()=>clearTimeout(timer));
+  const template = path.join(root,'theme/index.hbs');
+  const logs = require('node:events').on(child.stderr,'data',{signal:AbortSignal.timeout(5000)});
+  await fs.writeFile(template,'{{#if}}');
+  let log = '';
+  for await (const [bytes] of logs) {
+   log += bytes;
+   if(log.includes('loading and preprocessing the book')) break;
+  }
+  assert.equal((await page.request.get(chapterUrl)).status(),200);
+  await fs.unlink(template);
   await fs.writeFile(part,'fourth fragment');
   for(let n=0;n<100;n++){
-   if((await (await page.request.get(chapterUrl)).text()).includes('fourth fragment')) break;
+   const response = await page.request.get(chapterUrl);
+   assert.equal(response.status(),200);
+   if((await response.text()).includes('fourth fragment')) break;
    await page.waitForTimeout(50);
   }
   assert.match(await (await page.request.get(chapterUrl)).text(),/fourth fragment/);
