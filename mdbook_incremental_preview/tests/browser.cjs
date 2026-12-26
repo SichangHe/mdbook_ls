@@ -112,6 +112,19 @@ const {chromium} = require('playwright');
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('main').textContent.includes('saved disk paragraph'));
   assert(!await page.locator('main').innerText().then(text=>text.includes('UNSAVED')));
+  // Finish the next rebuild between fetching the page and opening its socket.
+  const {promise: delayed, resolve} = Promise.withResolvers();
+  await page.route('**/websocket_live_patch.js',resolve,{times:1});
+  await fs.writeFile(path.join(root,'.gitignore'),'more/\n');
+  const route = await delayed;
+  await fs.writeFile(part,'fourth fragment');
+  for(let n=0;n<100;n++){
+   if((await (await page.request.get(chapterUrl)).text()).includes('fourth fragment')) break;
+   await page.waitForTimeout(50);
+  }
+  assert.match(await (await page.request.get(chapterUrl)).text(),/fourth fragment/);
+  await route.continue();
+  await page.waitForFunction(()=>document.querySelector('main')?.textContent.includes('fourth fragment'),null,{timeout:5000});
   // Hold a full build after it reads the chapter until a newer disk patch has arrived.
   await fs.writeFile(path.join(root,'hold.cjs'),`
     const fs = require('node:fs');

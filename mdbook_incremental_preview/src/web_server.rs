@@ -102,26 +102,40 @@ pub async fn serve(
 
     // Handle WebSockets for live-patching.
     let p_ref = patch_registry_ref.clone();
+    let build_id = build_dir.join(BUILD_ID);
     let live_patch = warp::path(LIVE_PATCH_WEBSOCKET_PATH)
         .and(warp::path::tail())
+        .and(warp::query::<HashMap<String, String>>())
         .and(warp::ws())
         .and(warp::any().map(move || p_ref.clone()))
-        .map(move |tail: Tail, ws: Ws, patch_registry_ref| {
-            ws.on_upgrade(move |mut ws| async move {
-                if let Err(err) = handle_ws(tail.as_str(), &mut ws, patch_registry_ref).await {
-                    error!(?err, "Handling WebSocket");
-                }
-                ws.close().await.drop_result();
-                debug!("Closed WebSocket connection.");
-            })
-        });
+        .map(
+            move |tail: Tail, query: HashMap<String, String>, ws: Ws, patch_registry_ref| {
+                let build_id = build_id.clone();
+                ws.on_upgrade(move |mut ws| async move {
+                    if let Err(err) = handle_ws(
+                        tail.as_str(),
+                        &mut ws,
+                        patch_registry_ref,
+                        query.get("build"),
+                        &build_id,
+                    )
+                    .await
+                    {
+                        error!(?err, "Handling WebSocket");
+                    }
+                    ws.close().await.drop_result();
+                    debug!("Closed WebSocket connection.");
+                })
+            },
+        );
 
     let patched_dir = build_dir.clone();
     let build_artifact = warp::get()
         .and(warp::path::full())
         .and(warp::any().map(move || (patch_registry_ref.clone(), patched_dir.clone())))
         .and_then(filter_patched_path)
-        .or(warp::fs::dir(build_dir.clone()));
+        .or(warp::fs::dir(build_dir.clone()))
+        .with(warp::reply::with::header("Cache-Control", "no-store"));
 
     let no_copy_files_except_ext = warp::path::full()
         .and_then(move |full_path: FullPath| async move {
@@ -153,6 +167,8 @@ async fn handle_ws(
     path: &str,
     ws: &mut WebSocket,
     patch_registry_ref: ActorRef<PatchRegistry>,
+    page_build: Option<&String>,
+    build_id: &Path,
 ) -> Result<()> {
     let decoded = decode_chapter_path(path)?;
     let path = decoded.as_path();
@@ -165,6 +181,16 @@ async fn handle_ws(
         bail!("Unexpected response calling PatchRegistry: {response:?}.");
     };
 
+    // Subscribe before checking for rebuilds missed since the HTML request.
+    if let Some(page) = page_build {
+        if fs::read_to_string(build_id)
+            .await
+            .is_ok_and(|id| !id.is_empty() && id != *page)
+        {
+            ws.send(Message::text("__RELOAD")).await?;
+            return Ok(());
+        }
+    }
     if !watch_receiver.borrow_and_update().is_empty() {
         // Send the existing patch.
         watch_receiver.mark_changed();

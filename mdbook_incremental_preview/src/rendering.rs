@@ -272,9 +272,16 @@ pub(crate) fn extract_main_inner_html(html: &str) -> Result<&str> {
     Ok(html[start..end].trim())
 }
 
+pub(crate) const BUILD_ID: &str = "__mdbook_incremental_preview_build";
+
 fn inject_live_patch_script(destination: &Path) -> Result<()> {
-    let script = format!(r#"<script src="/{LIVE_PATCH_PATH}"></script>"#);
-    inject_live_patch_script_in_dir(destination, &script)
+    let id = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    let script = format!(r#"<script data-build="{id}" src="/{LIVE_PATCH_PATH}"></script>"#);
+    inject_live_patch_script_in_dir(destination, &script)?;
+    std::fs::write(destination.join(BUILD_ID), id.to_string())?;
+    Ok(())
 }
 
 fn inject_live_patch_script_in_dir(dir: &Path, script: &str) -> Result<()> {
