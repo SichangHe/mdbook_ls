@@ -89,22 +89,15 @@ impl Actor for Rebuilder {
             }
             RebuildInfo::RebuildFailed => self.finish_rebuild(env.ref_.clone()),
             RebuildInfo::ChangedPaths(paths) => {
-                // Only changed metadata should trigger rebuilds.
+                let m = &self.mutables;
                 let paths: Vec<_> = paths
                     .into_iter()
                     .filter(|path| {
-                        let m = &self.mutables;
-                        if m.hbs_state.path2ctxs.contains_key(path.as_path())
-                            && m.ignored_paths
+                        !m.hbs_state.path2ctxs.contains_key(path.as_path())
+                            || !m
+                                .ignored_paths
                                 .read()
                                 .is_ok_and(|paths| paths.contains(path))
-                        {
-                            return false;
-                        }
-                        let stamp = std::fs::metadata(path)
-                            .ok()
-                            .map(|metadata| (metadata.modified().ok(), metadata.len()));
-                        self.mutables.file_stamps.insert(path.clone(), stamp) != Some(stamp)
                     })
                     .collect();
                 if paths.is_empty() {
@@ -268,12 +261,6 @@ impl Rebuilder {
             || additional_js_changed
             || additional_css_changed
         {
-            for path in [self.book_toml.clone(), src_dir.join("SUMMARY.md")] {
-                let stamp = std::fs::metadata(&path)
-                    .ok()
-                    .map(|metadata| (metadata.modified().ok(), metadata.len()));
-                m.file_stamps.insert(path, stamp);
-            }
             info!(
                 ?self.book_root,
                 ?src_dir,
@@ -536,7 +523,6 @@ pub type PatchJoinSets = HashMap<PathBuf, TwoJoinSet<()>>;
 pub struct RebuilderMut {
     rebuilding: bool,
     pending_rebuild: Option<bool>,
-    file_stamps: HashMap<PathBuf, Option<(Option<std::time::SystemTime>, u64)>>,
     contents: HashMap<PathBuf, String>,
     pending_search: Option<SearchLocation>,
     open_browser_at: Option<PathBuf>,
