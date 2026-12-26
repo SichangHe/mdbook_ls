@@ -77,6 +77,33 @@ fn reading_assets_does_not_trigger_rebuilds() -> Result<()> {
     }
 }
 
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn watch_survives_replacing_book_toml() -> Result<()> {
+    let root = tempdir()?;
+    let dir = root.path();
+    let src = dir.join("src");
+    std::fs::create_dir(&src)?;
+    let config = dir.join("book.toml");
+    std::fs::write(&config, "[book]")?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _watcher = watch_file_changes(dir, &src, &dir.join("theme"), &config, &[], &[], tx);
+    for title in ["first", "second"] {
+        let tmp = dir.join("book.tmp");
+        std::fs::write(&tmp, format!("[book]\ntitle = '{title}'"))?;
+        std::fs::rename(tmp, &config)?;
+        loop {
+            let events = rx
+                .recv_timeout(Duration::from_secs(3))?
+                .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+            if events.iter().any(|event| event.path == config) {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn watch_file_changes<F>(
     book_root: &Path,
     src_dir: &Path,
@@ -101,13 +128,18 @@ where
 
     let watcher = debouncer.watcher();
 
-    let asset_parents: HashSet<_> = additional_assets
+    let parents: HashSet<_> = additional_assets
         .iter()
         .filter_map(|asset| book_root.join(asset).parent().map(Path::to_path_buf))
+        .chain(book_toml.parent().map(Path::to_path_buf))
         .collect();
-    for parent in asset_parents {
+    for parent in parents {
         if let Err(err) = watcher.watch(&parent, NonRecursive) {
-            error!(?parent, ?err, "Watching additional assets");
+            error!(
+                ?parent,
+                ?err,
+                "Watching book configuration and additional assets"
+            );
             std::process::exit(1);
         }
     }
@@ -119,9 +151,6 @@ where
     };
 
     let _ = watcher.watch(theme_dir, Recursive);
-
-    // Add the book.toml file to the watcher if it exists
-    let _ = watcher.watch(book_toml, NonRecursive);
 
     for dir in extra_watch_dirs {
         let path = book_root.join(dir);
