@@ -270,20 +270,11 @@ impl Rebuilder {
             );
             let env = env.clone();
             let event_handler = move |events: Result<Vec<DebouncedEvent>, _>| match events {
-                Ok(events) if !events.is_empty() => {
-                    // A creation and write can produce both continuous and final
-                    // events. Reloading twice can serve a half-built page.
-                    let paths = events
-                        .into_iter()
-                        .filter(|event| {
-                            event.path.file_name() != Some(OsStr::new(".gitignore"))
-                                || event.kind == notify_debouncer_mini::DebouncedEventKind::Any
-                        })
-                        .map(|event| event.path)
-                        .collect();
-                    env.blocking_cast(watch_message(paths)).drop_result();
+                Ok(events) => {
+                    if let Some(msg) = debounced_message(events) {
+                        env.blocking_cast(msg).drop_result();
+                    }
                 }
-                Ok(_) => {}
                 Err(err) => error!(?err, "Watching for changes"),
             };
             let additional_assets: Vec<_> = html_config
@@ -419,6 +410,25 @@ impl Rebuilder {
             forward_search,
         }
     }
+}
+
+fn debounced_message(events: Vec<DebouncedEvent>) -> Option<RebuildInfo> {
+    let paths: Vec<_> = events
+        .into_iter()
+        .filter(|event| event.kind == notify_debouncer_mini::DebouncedEventKind::Any)
+        .map(|event| event.path)
+        .collect();
+    (!paths.is_empty()).then(|| watch_message(paths))
+}
+
+#[test]
+fn one_rebuild_per_fragment_save() {
+    use notify_debouncer_mini::DebouncedEventKind::{Any, AnyContinuous};
+    let path = PathBuf::from("src/part.md");
+    let messages = [AnyContinuous, Any]
+        .into_iter()
+        .filter_map(|kind| debounced_message(vec![DebouncedEvent::new(path.clone(), kind)]));
+    assert_eq!(messages.count(), 1);
 }
 
 fn input_404(config: &Config) -> Option<String> {
