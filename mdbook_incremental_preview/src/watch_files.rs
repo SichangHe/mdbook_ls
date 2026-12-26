@@ -105,6 +105,28 @@ fn watch_survives_replacing_book_toml() -> Result<()> {
     Ok(())
 }
 
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn watch_symlinked_book_toml() -> Result<()> {
+    let root = tempdir()?;
+    let dir = root.path().join("book");
+    let src = dir.join("src");
+    std::fs::create_dir_all(&src)?;
+    let target = root.path().join("settings.toml");
+    std::fs::write(&target, "[book]")?;
+    let config = dir.join("book.toml");
+    std::os::unix::fs::symlink(target, &config)?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _watcher =
+        watch_with::<ChangeWatcher>(&dir, &src, &dir.join("theme"), &config, &[], &[], tx);
+    std::fs::write(&config, "[book]\ntitle = 'edited'")?;
+    let events = rx
+        .recv_timeout(Duration::from_secs(3))?
+        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    assert!(events.iter().any(|event| event.path == config));
+    Ok(())
+}
+
 pub fn watch_file_changes<F>(
     book_root: &Path,
     src_dir: &Path,
@@ -172,6 +194,9 @@ pub(super) fn watch_with<W: Watcher>(
     };
 
     let _ = watcher.watch(theme_dir, Recursive);
+    if book_toml.is_symlink() {
+        let _ = watcher.watch(book_toml, NonRecursive);
+    }
 
     for dir in extra_watch_dirs {
         let path = book_root.join(dir);
