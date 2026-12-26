@@ -209,7 +209,8 @@ pub async fn serve(
         std::future::ready(Ok::<_, std::convert::Infallible>(service.clone()))
     });
     let result = match Server::try_bind(&address) {
-        Ok(server) => server.serve(make).await,
+        // As in `warp::serve`; without it, each response waits up to 40 ms.
+        Ok(server) => server.tcp_nodelay(true).serve(make).await,
         Err(err) => Err(err),
     };
     if let Err(err) = result {
