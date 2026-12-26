@@ -103,6 +103,30 @@ const {chromium} = require('playwright');
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('main').textContent.includes('saved disk paragraph'));
   assert(!await page.locator('main').innerText().then(text=>text.includes('UNSAVED')));
+  // Hold a full build after it reads the chapter until a newer disk patch has arrived.
+  await fs.writeFile(path.join(root,'hold.cjs'),`
+    const fs = require('node:fs');
+    if (process.argv[2] === 'supports') process.exit(0);
+    const [,book] = JSON.parse(fs.readFileSync(0,'utf8'));
+    fs.writeFileSync('started','');
+    const deadline = Date.now()+15000;
+    const timer = setInterval(()=>{
+      if (fs.existsSync('release') || Date.now()>deadline) {
+        clearInterval(timer);
+        process.stdout.write(JSON.stringify(book));
+      }
+    },50);
+  `);
+  await fs.writeFile(path.join(root,'book.toml'),bookConfig.replace('title="search"','title="held"')+
+    '\n[preprocessor.hold]\ncommand="node hold.cjs"\n');
+  const started = path.join(root,'started');
+  for(let n=0;n<100 && !await fs.stat(started).catch(()=>null);n++) await page.waitForTimeout(50);
+  await fs.stat(started);
+  await fs.writeFile(chapter,'# Latest disk edit');
+  await page.waitForFunction(()=>document.querySelector('main').textContent.includes('Latest disk edit'),null,{timeout:5000});
+  await fs.writeFile(path.join(root,'release'),'');
+  await page.waitForFunction(()=>document.title.includes('held'),null,{timeout:5000});
+  await page.waitForFunction(()=>document.querySelector('main').textContent.includes('Latest disk edit'),null,{timeout:5000});
   console.log('browser DOM reverse/forward, unsaved replay and discard passed');
  }finally{await browser?.close();child.kill();await fs.rm(root,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -39,6 +39,12 @@ impl Actor for Rebuilder {
                     return Ok(());
                 }
                 self.mutables.rebuilding = true;
+                // Keep patches in flight and any started after this snapshot, even
+                // if they finish before the full render replaces the registry.
+                self.mutables.patch_join_sets.retain(|_, tasks| {
+                    _ = tasks.try_join_both();
+                    !tasks.is_empty()
+                });
                 info!(?self.build_dir, "Full rebuild.");
                 _ = self.mutables.rebuild_join_set.spawn(load_book(
                     self.book_root.clone(),
@@ -74,10 +80,12 @@ impl Actor for Rebuilder {
                 let m = &mut self.mutables;
                 (m.book, m.html_config, m.theme_dir, m.hbs_state) =
                     (Some(book), html_config, theme_dir, hbs_state);
-                // Re-patch the chapters patched after a rebuild.
-                let paths = running_patch_join_sets(&mut m.patch_join_sets)
-                    .into_iter()
-                    .filter(|path| !m.contents.contains_key(path))
+                let paths = mem::take(&mut m.patch_join_sets)
+                    .into_keys()
+                    .filter(|path| {
+                        !m.contents.contains_key(path)
+                            && m.hbs_state.path2ctxs.contains_key(path.as_path())
+                    })
                     .collect();
                 let (ref_, msg) = (env.ref_.clone(), RebuildInfo::ChangedPaths(paths));
                 spawn(async move { ref_.cast(msg).await.drop_result() });
@@ -443,17 +451,6 @@ pub async fn patch_chapter_w_content(
             "Patching chapter with content.",
         );
     }
-}
-
-/// Paths of the chapters that are being patched.
-fn running_patch_join_sets(patch_join_sets: &mut PatchJoinSets) -> Vec<PathBuf> {
-    patch_join_sets
-        .drain()
-        .filter_map(|(path, mut join_set)| {
-            _ = join_set.try_join_both();
-            (!join_set.is_empty()).then_some(path)
-        })
-        .collect()
 }
 
 async fn load_book(
