@@ -1,13 +1,53 @@
 use super::*;
 use notify::{
-    EventKind, Watcher,
     event::{AccessKind, AccessMode},
+    EventKind, Watcher,
 };
 
 const DEBOUNCER_TIMEOUT: Duration = Duration::from_millis(20);
 
 /// Discard reads before the debouncer loses the event kind.
 pub(super) struct ChangeWatcher(RecommendedWatcher);
+
+fn change_event(mut event: notify::Result<notify::Event>) -> Option<notify::Result<notify::Event>> {
+    // The debouncer keeps only paths. An empty path cannot name a watched file.
+    let Ok(e) = &mut event else {
+        return Some(event);
+    };
+    if e.need_rescan() {
+        e.paths = vec![PathBuf::new()];
+    } else if matches!(
+        e.kind,
+        EventKind::Access(
+            AccessKind::Open(_) | AccessKind::Read | AccessKind::Close(AccessMode::Read)
+        )
+    ) {
+        return None;
+    }
+    Some(event)
+}
+
+#[test]
+fn rescan_requests_a_full_reload_even_without_a_path() -> Result<()> {
+    for paths in [vec![], vec![PathBuf::from("book")]] {
+        let mut event = notify::Event::new(EventKind::Other).set_flag(notify::event::Flag::Rescan);
+        event.paths = paths;
+        let event = change_event(Ok(event)).context("rescan was discarded")??;
+        assert!(matches!(
+            watch_message(event.paths),
+            RebuildInfo::Rebuild(true)
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn watch_message(paths: Vec<PathBuf>) -> RebuildInfo {
+    if paths.iter().any(|p| p.as_os_str().is_empty()) {
+        RebuildInfo::Rebuild(true)
+    } else {
+        RebuildInfo::ChangedPaths(paths)
+    }
+}
 
 impl Watcher for ChangeWatcher {
     fn new<F: notify::EventHandler>(
@@ -16,17 +56,9 @@ impl Watcher for ChangeWatcher {
     ) -> notify::Result<Self> {
         RecommendedWatcher::new(
             move |event: notify::Result<notify::Event>| {
-                if matches!(
-                    event.as_ref().map(|e| e.kind),
-                    Ok(EventKind::Access(
-                        AccessKind::Open(_)
-                            | AccessKind::Read
-                            | AccessKind::Close(AccessMode::Read)
-                    ))
-                ) {
-                    return;
+                if let Some(event) = change_event(event) {
+                    handler.handle_event(event);
                 }
-                handler.handle_event(event);
             },
             config,
         )

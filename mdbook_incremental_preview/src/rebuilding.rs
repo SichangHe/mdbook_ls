@@ -272,8 +272,7 @@ impl Rebuilder {
             let event_handler = move |events: Result<Vec<DebouncedEvent>, _>| match events {
                 Ok(events) if !events.is_empty() => {
                     let paths = events.into_iter().map(|event| event.path).collect();
-                    env.blocking_cast(RebuildInfo::ChangedPaths(paths))
-                        .drop_result();
+                    env.blocking_cast(watch_message(paths)).drop_result();
                 }
                 Ok(_) => {}
                 Err(err) => error!(?err, "Watching for changes"),
