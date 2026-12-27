@@ -155,6 +155,7 @@ pub async fn serve(
             },
         );
 
+    let (search, live_patch) = (boxed(search), boxed(live_patch));
     // Snapshot per request, including on existing keep-alive connections.
     let request = move |req| {
         let (build_dir, keep_alive) = build_dir.snapshot();
@@ -186,13 +187,16 @@ pub async fn serve(
         // The fallback route for 404 errors
         let fallback_route = warp::fs::file(file_404)
             .map(|reply| warp::reply::with_status(reply, warp::http::StatusCode::NOT_FOUND));
-        let routes = search
-            .or(live_patch)
-            .or(build_artifact)
-            .or(live_patch_script_filter())
+        let routes = [
+            live_patch,
+            boxed(build_artifact),
+            boxed(live_patch_script_filter()),
             // Fall back to the source directory for assets.
-            .or(no_copy_files_except_ext)
-            .or(fallback_route);
+            boxed(no_copy_files_except_ext),
+            boxed(fallback_route),
+        ]
+        .into_iter()
+        .fold(search, |earlier, route| earlier.or(route).unify().boxed());
 
         async move {
             let response = warp::service(routes).call(req).await?;
@@ -216,6 +220,13 @@ pub async fn serve(
     if let Err(err) = result {
         error!(?err, "Serving preview");
     }
+}
+
+/// Erase a route's type so that later routes do not compile copies of it.
+fn boxed<R: warp::Reply + 'static>(
+    route: impl Filter<Extract = (R,), Error = warp::Rejection> + Clone + Send + Sync + 'static,
+) -> BoxedFilter<(warp::reply::Response,)> {
+    route.map(warp::Reply::into_response).boxed()
 }
 
 /// Handle live patching at the canonical `path` that may start with `/`,
