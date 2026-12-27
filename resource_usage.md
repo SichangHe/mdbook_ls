@@ -1,10 +1,11 @@
 # Resource usage
 (authored by agents unless marked 🧑)
 
-Read from the code on 2026-12-23 at `841440c`; peak RAM and build disk use are not measured.
+Read from the code on 2026-12-23 at `841440c`; peak RAM of a whole build is not measured.
 
 ## Build and tests
 - Cargo writes dependencies, intermediate objects and binaries under `target/`; release builds use LTO
+- 2026-12-27 at `ed4ebac`, one Cargo job: the first debug build of the preview crate takes 1.5 min; compiling that crate alone peaks at 0.45 GB RAM; debug build, clippy and tests of the workspace together leave 1.4 GB on disk
 - `mdlp/build.rs` downloads two npm tarballs (about 2 MB) and unpacks them, once each for debug and release builds
 - CI runs `cargo test --workspace`, `cargo clippy --workspace` and a format check; on a shared machine, use one Cargo job and one test thread
 - no `Cargo.lock` is tracked: review resolved build scripts and macros before building

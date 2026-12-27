@@ -31,5 +31,6 @@ validation
 - `cargo test -p mdbook_incremental_preview --lib`
 - `node mdbook_incremental_preview/tests/browser.cjs`
   - requires `playwright` in Node module lookup and its installed Chromium, or Chrome via `CHROME_BINARY`
+    - with `CHROME_BINARY`, the small `playwright-core` package is enough: link it as `playwright` in a folder on `NODE_PATH`
   - `MDBOOK_LS_BINARY` and `CHROME_BINARY` optionally override executable locations
   - exercises real LSP, preview HTTP, browser DOM modifier clicks, forward navigation, and unsaved edits
