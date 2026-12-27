@@ -21,10 +21,17 @@ async fn main() -> Result<()> {
     preview_continuously(book_root, socket_address, args.open).await
 }
 
+// 🧑 "Pretty much all our CLI should specify how much resource they take, mainly the significant ones."
 #[derive(Parser)]
 #[command(
     about = "Serves an mdBook project and live patch it on changes.",
-    version
+    version,
+    after_help = "Resource usage:
+A full rebuild renders the whole book and copies its assets into a temporary directory (under TMPDIR).
+Each live update of a chapter copies the assets again,
+so disk writes while typing grow with the size of the book's assets.
+Allow disk space for at least 2 copies of the built book.
+The preprocessors that the book configures run as extra processes."
 )]
 struct Args {
     /// Root directory for the book (Defaults to the current directory when omitted)

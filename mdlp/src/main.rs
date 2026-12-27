@@ -20,6 +20,7 @@ use std::{
 
 /// How often shown files that are not open in the editor are checked for changes.
 const POLL: Duration = Duration::from_millis(500);
+// 🧑 "Pretty much all our CLI should specify how much resource they take, mainly the significant ones."
 const USAGE: &str = "mdlp: Markdown live preview in the browser, in sync with the editor
 
 usage:
@@ -27,7 +28,10 @@ usage:
   mdlp FILE.md    preview FILE.md without an editor; clicks print FILE:LINE:COLUMN
   mdlp --version
 
-env: MDLP_PORT (viewer port, default random; slides use the next port)";
+env: MDLP_PORT (viewer port, default random; slides use the next port)
+
+resource usage: very little CPU, memory and I/O;
+  previewing a Slidev deck also runs a Node process with Vite, which takes more";
 
 pub enum Msg {
     Lsp(Value),
