@@ -20,6 +20,8 @@ In other editors, plain Markdown files can be previewed with
 
 ## `mdlp`: any Markdown file
 
+[![Neovim beside the browser: the preview updates while typing, follows the cursor, and a click jumps back to the text](https://github.com/SichangHe/mdbook_ls/releases/download/demo-videos/mdlp_demo.gif)](https://github.com/SichangHe/mdbook_ls/releases/download/demo-videos/mdlp_demo.mp4)
+
 The preview follows your cursor to the exact character, and
 clicking the preview moves the cursor there.
 It renders math with KaTeX, highlights code, and
