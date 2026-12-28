@@ -124,7 +124,6 @@ Open a chapter of a book, then:
 
 - `:MDBookLSOpenPreview` opens the preview at this chapter.
 - `:MDBookLSForwardSearch` shows the cursor's place in the preview.
-    For now, it also opens a new browser tab each time.
 - `:MDBookLSStopPreview` stops the preview.
 - Ctrl, Command or Alt+click in the browser jumps back to the text.
 
@@ -133,7 +132,7 @@ The preview is at `127.0.0.1:33000`; to change this, use
 
 ### VS Code
 
-Download `mdbook-ls-0.1.0.vsix` from the
+Download `mdbook-ls-0.1.1.vsix` from the
 [editor extensions release](https://github.com/SichangHe/mdbook_ls/releases/tag/editor-bundles-20261006)
 and install it with **Extensions: Install from VSIX**.
 Open the folder that has `book.toml`, open a chapter, and

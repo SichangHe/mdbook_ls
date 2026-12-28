@@ -110,6 +110,7 @@ impl LanguageServer for MDBookLS {
                     })?;
                 self.live_patcher
                     .cast(PreviewInfo::ForwardSearch {
+                        socket_address: params.arguments.get(2).and_then(socket_address),
                         path,
                         line: position.line,
                         character: position.character,
@@ -203,15 +204,16 @@ impl LanguageServer for MDBookLS {
     }
 }
 
+fn socket_address(arg: &Value) -> Option<SocketAddr> {
+    let s = arg.as_str()?;
+    s.parse()
+        .map_err(|err| error!(?err, ?s, "Parsing socket address."))
+        .ok()
+}
+
 fn open_params(params: ExecuteCommandParams) -> PreviewInfo {
     let mut args = params.arguments.into_iter();
-    let socket_address = args.next().and_then(|v| {
-        v.as_str().and_then(|s| {
-            s.parse::<SocketAddr>()
-                .map_err(|err| error!(?err, ?s, "Parsing socket address in open params."))
-                .ok()
-        })
-    });
+    let socket_address = args.next().as_ref().and_then(socket_address);
     let open_browser_at = args.next().and_then(|v| v.as_str().map(PathBuf::from));
     PreviewInfo::OpenPreview {
         socket_address,

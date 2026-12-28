@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0](https://github.com/SichangHe/mdbook_ls/compare/mdbook_incremental_preview-v0.0.9...mdbook_incremental_preview-v0.1.0) - 2026-12-28
+
+### 🤖 Changed
+
+- `PreviewInfo::ForwardSearch` takes an optional listen address, used if it starts the preview.
+- License: UPL-1.0 instead of MIT; files adapted from mdBook stay MPL-2.0.
+
+### 🤖 Fixed
+
+- Serve the last complete render during rebuilds, and send responses without delay.
+
 ## [0.0.9](https://github.com/SichangHe/mdbook_ls/compare/mdbook_incremental_preview-v0.0.8...mdbook_incremental_preview-v0.0.9) - 2026-10-07
 
 ### Added

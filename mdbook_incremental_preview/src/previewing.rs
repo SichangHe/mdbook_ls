@@ -133,11 +133,13 @@ impl Actor for Previewer {
     async fn handle_cast(&mut self, msg: Self::Cast, env: &mut ActorEnv<Self>) -> Result<()> {
         match msg {
             PreviewInfo::ForwardSearch {
+                socket_address,
                 path,
                 line,
                 character,
             } => {
                 if self.rebuilder.is_none() {
+                    _ = socket_address.map(|v| self.socket_address = v);
                     self.open_browser_at = None;
                     self.start(&env.ref_).await;
                 }
@@ -268,6 +270,8 @@ impl Actor for Previewer {
 pub enum PreviewInfo {
     // 🧑 "implement forward and reverse searches and integrate with nvim and vscode"
     ForwardSearch {
+        /// Where to listen if this starts the preview.
+        socket_address: Option<SocketAddr>,
         path: PathBuf,
         line: u32,
         character: u32,

@@ -2,7 +2,7 @@
   "name": "mdbook-ls",
   "displayName": "mdBook LS",
   "description": "Live mdBook preview with forward and reverse source search.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "SichangHe",
   "license": "UPL-1.0",
   "repository": {"type": "git", "url": "https://github.com/SichangHe/mdbook_ls"},

@@ -4,6 +4,15 @@ vim.fn.writefile({ '[book]', 'title = "Editor search"', 'src = "src"' }, root ..
 vim.fn.writefile({ '# Summary', '', '- [Chapter](chapter.md)' }, root .. '/src/SUMMARY.md')
 vim.fn.writefile({ '# Heading', '', 'Hello editor', '', 'Last paragraph' }, root .. '/src/chapter.md')
 local path = root .. '/src/chapter.md'
+-- stands in for the browser: records each page the server opens
+local opened = root .. '/opened'
+vim.fn.mkdir(root .. '/bin')
+vim.fn.writefile({ '#!/bin/sh', 'echo "$1" >> "' .. opened .. '"' }, root .. '/bin/xdg-open')
+vim.fn.setfperm(root .. '/bin/xdg-open', 'rwxr-xr-x')
+vim.env.PATH = root .. '/bin:' .. vim.env.PATH
+local function n_opened()
+    return vim.fn.filereadable(opened) == 1 and #vim.fn.readfile(opened) or 0
+end
 local module = dofile('editors/nvim/lua/mdbook_ls.lua')
 module.setup({
     cmd = { vim.fn.getcwd() .. '/target/debug/mdbook-ls' },
@@ -17,6 +26,7 @@ assert(vim.wait(10000, function()
 end), 'language server did not attach')
 vim.api.nvim_win_set_cursor(0, { 5, 0 })
 vim.cmd.MDBookLSForwardSearch()
+assert(vim.wait(15000, function() return n_opened() > 0 end), 'forward search did not open the browser')
 local reverse_done = false
 local browser_error
 local browser = [[
@@ -34,8 +44,14 @@ local browser = [[
         origin: 'http://127.0.0.1:33020',
     });
     await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+    const revealed = new Promise((resolve, reject) => {
+        ws.onmessage = event => resolve(JSON.parse(event.data).url);
+        setTimeout(() => reject(new Error('forward search did not reach the open preview')), 8000);
+    });
     ws.send(JSON.stringify({path: process.argv[1], line: 2}));
-    await new Promise(resolve => setTimeout(resolve, 250));
+    const url = await revealed;
+    if (!url.endsWith('#mdbook-source-line=2')) throw new Error(`wrong place: ${url}`);
+    await new Promise(resolve => setTimeout(resolve, 500));
     ws.close();
 })().catch(error => { console.error(error); process.exitCode = 1; });
 ]]
@@ -44,9 +60,12 @@ vim.system({ 'node', '-e', browser, path, vim.fn.getcwd() .. '/editors/vscode/no
     reverse_done = true
 end)
 assert(vim.wait(15000, function()
-    return reverse_done and vim.api.nvim_win_get_cursor(0)[1] == 3
-end), browser_error or 'reverse search did not move the Neovim cursor')
+    return reverse_done or vim.api.nvim_win_get_cursor(0)[1] == 3
+end) and not browser_error, browser_error or 'reverse search did not move the Neovim cursor')
+vim.cmd.MDBookLSForwardSearch()
+assert(vim.wait(15000, function() return reverse_done end), 'browser did not finish')
 assert(not browser_error, browser_error)
+assert(n_opened() == 1, ('forward search opened %d browser tabs instead of 1'):format(n_opened()))
 vim.cmd.MDBookLSStopPreview()
 for _, client in ipairs(vim.lsp.get_clients({ name = 'mdbook_ls' })) do
     client:stop(true)

@@ -11,6 +11,11 @@ async function main() {
     writeFileSync(join(fixture, "book.toml"), '[book]\ntitle = "Editor test"\n');
     writeFileSync(join(fixture, "src", "SUMMARY.md"), '# Summary\n\n- [Chapter](<chapter space.md>)\n');
     writeFileSync(join(fixture, "src", "chapter space.md"), '# Chapter\n\n😀 Hello editor.\n');
+    // Stands in for the browser on Linux: records each page the server opens.
+    const bin = mkdtempSync(join(tmpdir(), "mdbook-vscode-bin-"));
+    const opened = join(bin, "opened");
+    writeFileSync(opened, "");
+    writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$1" >> "${opened}"\n`, {mode: 0o755});
     const userData = mkdtempSync(join(tmpdir(), "mdbook-vscode-user-"));
     mkdirSync(join(userData, "User"));
     writeFileSync(join(userData, "User", "settings.json"), JSON.stringify({
@@ -26,6 +31,7 @@ async function main() {
         vscodeExecutablePath,
         extensionDevelopmentPath: resolve(__dirname, "empty_extension"),
         extensionTestsPath: resolve(__dirname, "suite.js"),
+        extensionTestsEnv: {PATH: `${bin}:${process.env.PATH}`, MDBOOK_TEST_OPENED: opened},
         launchArgs: [fixture, `--user-data-dir=${userData}`, `--extensions-dir=${extensionsDir}`, "--no-sandbox", "--disable-gpu", "--disable-workspace-trust"],
     });
 }

@@ -6,7 +6,6 @@
     - accepts executable arguments in `setup({cmd = {...}})`
     - accepts preview listener in `setup({address = '127.0.0.1:33000'})`
 - commands send `workspace/executeCommand` to attached mdbook clients
-    - preview opening precedes forward search
     - cursor positions use zero-based lines and UTF-16 character offsets
 - `mdbook/reverseSearch` opens the supplied file and position
     - Neovim's document navigation converts UTF-16 offsets to buffer positions

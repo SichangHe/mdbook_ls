@@ -7,10 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.7](https://github.com/SichangHe/mdbook_ls/compare/mdbook_ls-v0.0.6...mdbook_ls-v0.0.7) - 2026-12-28
+
 ### 🤖 Changed
 
 - License: UPL-1.0 instead of MIT; files adapted from mdBook stay MPL-2.0.
 - Moved the Neovim module to `editors/nvim/lua/mdbook_ls.lua`, so plugin managers can load it.
+
+### 🤖 Fixed
+
+- Forward search no longer opens a new browser tab each time (Neovim, and VS Code extension 0.1.1).
 
 ## [0.0.6](https://github.com/SichangHe/mdbook_ls/compare/mdbook_ls-v0.0.5...mdbook_ls-v0.0.6) - 2026-10-07
 

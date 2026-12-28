@@ -7,7 +7,7 @@
   - native executable stays outside the portable VSIX
 - preview commands use `workspace/executeCommand`
   - `open_preview`: listen address, absolute chapter path
-  - `forward_search`: absolute chapter path, zero-based cursor position
+  - `forward_search`: absolute chapter path, zero-based cursor position, listen address
   - `stop_preview`: no arguments
 - `mdbook/reverseSearch` notification opens its file URI and reveals the zero-based position
 - esbuild bundles the client library; VS Code supplies its own API

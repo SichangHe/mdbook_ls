@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
 const vscode = require("vscode");
 const WebSocket = require("ws");
 
@@ -42,6 +43,11 @@ async function run() {
     });
     await vscode.commands.executeCommand("mdbookLs.forwardSearch");
     assert.match((await forward).url, /chapter%20space\.html#mdbook-source-line=4/);
+    if (process.platform === "linux") {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        const pages = readFileSync(process.env.MDBOOK_TEST_OPENED, "utf8").trim().split("\n");
+        assert.equal(pages.length, 1, `Forward search opened more tabs: ${pages}`);
+    }
     const reverse = new Promise((resolve, reject) => {
         const timer = setTimeout(() => { listener.dispose(); reject(new Error("No reverse editor navigation.")); }, 5000);
         const listener = vscode.window.onDidChangeTextEditorSelection(event => {

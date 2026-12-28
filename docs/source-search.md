@@ -8,7 +8,9 @@ editor ↔ `mdbook-ls`
 - `workspace/executeCommand`
     - `open_preview`: optional listen address, optional absolute chapter path
     - `stop_preview`: no arguments
-    - `forward_search`: absolute chapter path, `{line, character}`
+    - `forward_search`: absolute chapter path, `{line, character}`,
+        optional listen address
+        - starts the preview if needed
 - notification `mdbook/reverseSearch`: `{uri, position: {line, character}}`
 - positions: zero-based lines, UTF-16 characters
 - book root: workspace folder URIs, then `rootUri`, then current directory

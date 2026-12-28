@@ -33,8 +33,10 @@ async function activate(context) {
             return;
         }
         await client.start();
-        await execute("open_preview", [config.get("listenAddress"), editor.document.uri.fsPath]);
-        if (forward) await execute("forward_search", [editor.document.uri.fsPath, editor.selection.active]);
+        const address = config.get("listenAddress");
+        const path = editor.document.uri.fsPath;
+        if (forward) await execute("forward_search", [path, editor.selection.active, address]);
+        else await execute("open_preview", [address, path]);
     };
     const register = (name, action) => context.subscriptions.push(vscode.commands.registerCommand(name, async () => {
         try { await action(); }
