@@ -68,6 +68,7 @@ use web_server::*;
 
 // NOTE: Below is adapted from
 // <https://github.com/rust-lang/mdBook/blob/3bdcc0a5a6f3c85dd751350774261dbc357b02bd/src/cmd/serve.rs>.
+// mdBook is licensed under the Mozilla Public License 2.0 (<https://mozilla.org/MPL/2.0/>), as is this file.
 
 /// The HTTP endpoint for the WebSocket used to trigger reloads when a file changes.
 const LIVE_PATCH_WEBSOCKET_PATH: &str = "__mdbook_incremental_preview_live_patch";

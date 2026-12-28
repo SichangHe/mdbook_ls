@@ -8,6 +8,7 @@ pub fn config_book_for_live_reload(book: &mut MDBook) -> Result<()> {
 
 // NOTE: Below is adapted from
 // <https://github.com/rust-lang/mdBook/blob/3bdcc0a5a6f3c85dd751350774261dbc357b02bd/src/book/mod.rs>.
+// mdBook is licensed under the Mozilla Public License 2.0 (<https://mozilla.org/MPL/2.0/>), as is this file.
 
 pub fn make_render_context(book: &MDBook, build_dir: &Path) -> Result<RenderContext> {
     // We only run the HTML renderer.

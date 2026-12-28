@@ -2,6 +2,9 @@
 //!
 //! The primary entry point is [`parse_html`] which uses [`html5ever`] to
 //! tokenize the input.
+//!
+//! Adapted from mdBook 0.5.4 `crates/mdbook-html/src/html/tokenizer.rs`, which is licensed under the
+//! Mozilla Public License 2.0 (<https://mozilla.org/MPL/2.0/>), as is this file.
 
 use html5ever::{
     TokenizerResult,

@@ -156,5 +156,6 @@ set `--port`.
 - [Documentation](docs/README.md): how everything works, and how to develop it
 - [Changelog](CHANGELOG.md)
 - 🧑 I welcome high-quality issues and pull requests.
-- License: MIT, except the files in `md_render` adapted from mdBook, which are
-    MPL-2.0 ([which files](docs/md-render.md))
+- License: [Universal Permissive License 1.0](LICENSE), except files that say
+    they are adapted from mdBook, which are under the
+    [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/)

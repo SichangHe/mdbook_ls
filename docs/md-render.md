@@ -6,7 +6,8 @@ the website generator
 - target: same page body as mdBook 0.5.4 with mdbook-katex
     (`output = "html"`, `include-src`)
     - `tree.rs`, `serialize.rs`, `tokenizer.rs`, `admonitions.rs`
-        are adapted from mdBook, MPL-2.0; the rest is MIT
+        are adapted from mdBook, MPL-2.0; its icons are GitHub's, MIT;
+        the rest is UPL-1.0
     - deliberate difference: `$...$` cannot span paragraphs or list items,
         except inside `\begin...\end`, so
         two prices no longer make a red KaTeX error

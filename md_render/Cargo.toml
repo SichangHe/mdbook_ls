@@ -4,7 +4,7 @@ version = "0.0.1"
 publish = false
 description = "Render Markdown like mdBook with KaTeX, optionally keeping exact source positions."
 edition = "2024"
-license = "MIT AND MPL-2.0"
+license = "UPL-1.0 AND MPL-2.0 AND MIT"
 repository.workspace = true
 
 [dependencies]

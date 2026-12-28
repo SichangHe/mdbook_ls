@@ -3,6 +3,7 @@ use crate::source_search::encode_url_path;
 
 // NOTE: Below is adapted from
 // <https://github.com/rust-lang/mdBook/blob/3bdcc0a5a6f3c85dd751350774261dbc357b02bd/src/cmd/watch/native.rs>.
+// mdBook is licensed under the Mozilla Public License 2.0 (<https://mozilla.org/MPL/2.0/>), as is this file.
 
 pub struct Rebuilder {
     book_root: Arc<Path>,

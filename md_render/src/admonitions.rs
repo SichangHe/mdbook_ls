@@ -1,3 +1,6 @@
+//! Adapted from mdBook 0.5.4 `crates/mdbook-html/src/html/admonitions.rs`, which is licensed under the
+//! Mozilla Public License 2.0 (<https://mozilla.org/MPL/2.0/>), as is this file.
+
 use pulldown_cmark::BlockQuoteKind;
 
 // This icon is from GitHub, MIT License, see https://github.com/primer/octicons

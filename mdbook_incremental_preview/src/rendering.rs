@@ -16,6 +16,7 @@ pub struct CtxCore {
 
 // NOTE: Below is adapted from
 // <https://github.com/rust-lang/mdBook/blob/3bdcc0a5a6f3c85dd751350774261dbc357b02bd/src/renderer/html_handlebars/hbs_renderer.rs>.
+// mdBook is licensed under the Mozilla Public License 2.0 (<https://mozilla.org/MPL/2.0/>), as is this file.
 
 pub fn html_config_n_theme_dir(ctx: &RenderContext) -> Result<(HtmlConfig, PathBuf)> {
     let html_config = ctx.config.html_config().unwrap_or_default();
