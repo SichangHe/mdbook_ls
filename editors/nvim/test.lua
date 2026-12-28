@@ -4,7 +4,7 @@ vim.fn.writefile({ '[book]', 'title = "Editor search"', 'src = "src"' }, root ..
 vim.fn.writefile({ '# Summary', '', '- [Chapter](chapter.md)' }, root .. '/src/SUMMARY.md')
 vim.fn.writefile({ '# Heading', '', 'Hello editor', '', 'Last paragraph' }, root .. '/src/chapter.md')
 local path = root .. '/src/chapter.md'
-local module = dofile('editors/nvim/mdbook_ls.lua')
+local module = dofile('editors/nvim/lua/mdbook_ls.lua')
 module.setup({
     cmd = { vim.fn.getcwd() .. '/target/debug/mdbook-ls' },
     address = '127.0.0.1:33020',

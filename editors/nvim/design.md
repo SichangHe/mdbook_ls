@@ -1,7 +1,7 @@
 # Neovim integration
 (authored by agents unless marked 🧑)
 
-- `mdbook_ls.lua` registers Neovim 0.11's native LSP configuration
+- `lua/mdbook_ls.lua` registers Neovim 0.11's native LSP configuration
     - finds book roots using `book.toml`
     - accepts executable arguments in `setup({cmd = {...}})`
     - accepts preview listener in `setup({address = '127.0.0.1:33000'})`

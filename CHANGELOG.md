@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🤖 Changed
+
+- Moved the Neovim module to `editors/nvim/lua/mdbook_ls.lua`, so plugin managers can load it.
+
 ## [0.0.6](https://github.com/SichangHe/mdbook_ls/compare/mdbook_ls-v0.0.5...mdbook_ls-v0.0.6) - 2026-10-07
 
 ### Added
