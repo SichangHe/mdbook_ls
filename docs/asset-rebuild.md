@@ -14,17 +14,15 @@
     checks the served bytes
 
 past problems: keep these when changing the watcher or the server
-- mdBook empties its output folder on each rebuild: never serve that folder,
-    or tabs get 404 and stay dead; serve the last complete build
-- a page can miss a build that ends before its WebSocket subscribes:
-    subscribe first, then compare build IDs, then reload
-- file events
-    - reading a file also sends events: drop those before the debouncer, or
-        each rebuild starts the next
-    - a save can keep both length and modification time: do not compare them
-    - editors save by renaming over the file, also over a symlink's target:
-        watch the folders, and refresh watches when `book.toml` changes
-    - an edit during a full rebuild is lost unless replayed after it
+- CI tests them, most of them in `browser.cjs`
+    - serve the last complete build, never the output folder mdBook empties
+    - on a new WebSocket: subscribe first, then compare build IDs, then reload
+    - drop events of files being read, or each rebuild starts the next
+    - watch folders, not files: editors save by renaming, also over the target
+        of a symlink
+    - replay edits made during a full rebuild
+- no test: a save can keep both length and modification time,
+    so do not compare them to skip a rebuild
 - known, left as is
     - open pages do not reconnect after the server restarts: reload by hand
     - many full rebuilds in a row once left a page stale until a timeout;

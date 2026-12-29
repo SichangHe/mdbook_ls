@@ -9,35 +9,28 @@ layout
 - `editors/`: Neovim and VS Code clients
 
 tests
-- `cargo test --workspace`, `cargo clippy --workspace`: what CI runs,
-    plus a format check with nightly `cargo fmt`
-    - building `mdlp` needs `curl`, `tar` and the network
+- what CI runs
+    - `cargo test --workspace`, `cargo clippy --workspace`,
+        and a format check with nightly `cargo fmt`
+        - building `mdlp` needs `curl`, `tar` and the network
+    - mdBook preview in a real browser: [source search](source-search.md)
+    - job `package`: what crates.io would refuse, and
+        that only the 2 crates meant for it are published
 - by hand, with a real editor or browser
     - `mdlp`: [mdlp](mdlp.md)
-    - mdBook preview in a browser: [source search](source-search.md)
     - Neovim client: [its design](../editors/nvim/design.md)
     - VS Code client: `npm install && npm test` in `editors/vscode`
 
-past problems: releases
-- crates.io rejects git-only dependencies: depend on published crates
+past problems; CI finds the others
+- job `package` fails on a git-only dependency: depend on published crates
     - for mdBook, the `*_fork4ls` crates, published from
         [our fork](https://github.com/SichangHe/rust-lang--mdBook)
-    - keep `publish = false` in `md_render` and `mdlp`
-- keep `command: release` in `release-plz.yml`:
-    its default also opens branches with version bumps, which we do not want
-    - so raise versions and write the changelogs by hand
+- `release-plz` only publishes: raise versions and write the changelogs by hand
 - merging newer mdBook into the fork
-    - drop upstream changes that break books, e.g.
-        #3196: it repeats the text before a multiline include on every line
-    - newer `mdbook-core` returns `Result` from `Config::html_config`:
-        `mdbook-ls` stops compiling until it uses `Config::get`
+    - drop upstream changes that break books, e.g. #3196, which a test catches
     - take the license correction of the HTML crate, #3144
-
-past problems: tests and builds
 - a watcher test that fails now and then waits for the wrong save: events of
     an earlier save arrive late; wait for the save under test
-- the preview crate compiles slowly when `warp` route types grow:
-    keep `.boxed()` on each route in `web_server.rs`
 - Playwright's Chromium does not start, a system library is missing:
     use an installed Chrome, see [source search](source-search.md)
 
