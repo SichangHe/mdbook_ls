@@ -28,3 +28,18 @@ pub fn make_render_context(book: &MDBook, build_dir: &Path) -> Result<RenderCont
     render_context.config.set("output.html", html_config)?;
     Ok(render_context)
 }
+
+/// mdBook's change #3196 breaks this; our fork leaves it out.
+#[test]
+fn text_before_a_multiline_include_appears_once() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let src = root.path().join("src");
+    std::fs::create_dir(&src)?;
+    std::fs::write(src.join("SUMMARY.md"), "- [Chapter](chapter.md)\n")?;
+    std::fs::write(src.join("chapter.md"), "before {{#include part.txt}}\n")?;
+    std::fs::write(src.join("part.txt"), "one\ntwo\n")?;
+    let context = make_render_context(&MDBook::load(root.path())?, root.path())?;
+    let texts: Vec<_> = context.book.chapters().map(|c| &*c.content).collect();
+    assert_eq!(texts, ["before one\ntwo\n"]);
+    Ok(())
+}

@@ -4,6 +4,7 @@ on:
       - ".github/workflows/*.yml"
       - "**.rs"
       - "**Cargo.toml"
+      - "mdbook_incremental_preview/**"
 env:
   RUSTFLAGS: -Dwarnings
   RUSTC_WRAPPER: sccache
@@ -49,3 +50,33 @@ jobs:
         with:
           components: rustfmt
       - run: cargo fmt -- --check
+
+  # A real editor session in a real browser: file watching, rebuilds, live reload, source search.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: mozilla-actions/sccache-action@v0.0.9
+      - run: cargo build
+      - run: npm install --no-save --no-package-lock playwright@1.56.0
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - run: node mdbook_incremental_preview/tests/browser.cjs
+        env:
+          CHROME_BINARY: /usr/bin/google-chrome
+
+  # What crates.io would refuse, found before a release.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Only these crates are published; the others keep `publish = false`
+        run: |
+          crates=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.publish == null) | .name' | sort | xargs)
+          [ "$crates" = "mdbook_incremental_preview mdbook_ls" ] || { echo "::error::to be published: $crates"; exit 1; }
+      - name: Releases only publish what is on main
+        run: |
+          grep -qx ' *command: release' .github/workflows/release-plz.yml
+      - run: cargo package --no-verify -p mdbook_incremental_preview -p mdbook_ls
