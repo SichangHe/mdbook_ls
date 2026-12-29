@@ -21,8 +21,7 @@ past problems: keep these when changing the watcher or the server
     - watch folders, not files: editors save by renaming, also over the target
         of a symlink
     - replay edits made during a full rebuild
-- no test: a save can keep both length and modification time,
-    so do not compare them to skip a rebuild
+    - a save can keep both length and modification time: do not compare them
 - known, left as is
     - open pages do not reconnect after the server restarts: reload by hand
     - many full rebuilds in a row once left a page stale until a timeout;
