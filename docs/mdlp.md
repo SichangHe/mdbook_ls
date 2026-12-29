@@ -1,9 +1,6 @@
 # `mdlp`: Markdown live preview
 (authored by agents unless marked 🧑)
 
-🧑 "a custom markdown preview thing built into my new Vim setup.
-That would have all the goodies that we talked about."
-
 Language server that shows any Markdown file in the browser, in sync both ways;
 built like [ltxp](https://github.com/SichangHe/latex_live_preview)
 - editor → `mdlp` (`mdlp/src/main.rs`, one actor owning all state)
@@ -29,10 +26,8 @@ built like [ltxp](https://github.com/SichangHe/latex_live_preview)
 - open files changed by another program, e.g.
     an agent: Neovim 0.13 reloads them itself; older versions need `:checktime`
 
-Slidev decks (`mdlp/src/slides.rs`, `mdlp/slidev/`): 🧑
-"I would like all the preview stuff we have to
-have bidirectional synchronization. ...
-This would include slidev, Markdown, and so on"
+Slidev decks (`mdlp/src/slides.rs`, `mdlp/slidev/`): in sync both ways,
+like Markdown
 - `:MdlpPreview` in a deck starts the deck's own installed Slidev with
     one more Vite plugin; the deck needs no change
     - `deck_of` decides which deck a file belongs to: a `slides.md`,
@@ -53,10 +48,7 @@ This would include slidev, Markdown, and so on"
         component attributes, the nearest text around
     - cursor on a later click step: steps forward until it shows
 - clicks on links and buttons keep working; Alt+click goes to their source
-- 🧑 "I can drag elements in slide dev output. ...
-    Give some sort of position ...
-    we'll have agents, uh, look at pixel information and.
-    Fit it with some regular CSS."
+- dragging: try a new position on screen, then let an agent write it as CSS
     - Alt+drag moves an element on screen only, and copies its text,
         source line, and old and new place in slide pixels, to paste to
         an agent; all drags since the last edit are copied together,

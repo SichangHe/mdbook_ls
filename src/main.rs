@@ -18,7 +18,7 @@ async fn main() -> Result<()> {
     run_mdbook_ls().await
 }
 
-// 🧑 "Pretty much all our CLI should specify how much resource they take, mainly the significant ones."
+// `--help` states the main resources used.
 #[derive(Clone, Debug, Parser)]
 #[command(
     version,

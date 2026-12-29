@@ -123,17 +123,18 @@ impl Actor for Rebuilder {
                     // reload the watcher and the server.
                     Some(true)
                 } else if paths.contains(&m.summary_md)
-                        || paths.contains(&self.book_root.join(".gitignore"))
-                        || paths.iter().any(|path| path.starts_with(&m.theme_dir))
-                        // 🧑 "update ... mdbook_ls ... to track the latest mdbook version"
-                        || paths.iter().any(|path| {
-                            // Non-chapter Markdown can be an include in any chapter.
-                            (path.starts_with(&self.src_dir)
-                                && !m.hbs_state.path2ctxs.contains_key(path.as_path()))
-                                || m.html_config.additional_js.iter()
-                                    .chain(&m.html_config.additional_css)
-                                    .any(|asset| self.book_root.join(asset) == *path)
-                        })
+                    || paths.contains(&self.book_root.join(".gitignore"))
+                    || paths.iter().any(|path| path.starts_with(&m.theme_dir))
+                    || paths.iter().any(|path| {
+                        // Non-chapter Markdown can be an include in any chapter.
+                        (path.starts_with(&self.src_dir)
+                            && !m.hbs_state.path2ctxs.contains_key(path.as_path()))
+                            || m.html_config
+                                .additional_js
+                                .iter()
+                                .chain(&m.html_config.additional_css)
+                                .any(|asset| self.book_root.join(asset) == *path)
+                    })
                 {
                     Some(false)
                 } else {

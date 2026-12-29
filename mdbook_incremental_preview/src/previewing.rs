@@ -307,7 +307,7 @@ impl Actor for Previewer {
 
 #[derive(Clone, Debug)]
 pub enum PreviewInfo {
-    // 🧑 "implement forward and reverse searches and integrate with nvim and vscode"
+    /// Show a source position in the preview.
     ForwardSearch {
         /// Where to listen if this starts the preview.
         socket_address: Option<SocketAddr>,

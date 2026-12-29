@@ -21,7 +21,7 @@ async fn main() -> Result<()> {
     preview_continuously(book_root, socket_address, args.open).await
 }
 
-// 🧑 "Pretty much all our CLI should specify how much resource they take, mainly the significant ones."
+// `--help` states the main resources used.
 #[derive(Parser)]
 #[command(
     about = "Serves an mdBook project and live patch it on changes.",

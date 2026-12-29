@@ -50,7 +50,7 @@ const OPEN_PREVIEW: &str = "open_preview";
 const STOP_PREVIEW: &str = "stop_preview";
 const FORWARD_SEARCH: &str = "forward_search";
 
-// 🧑 "implement forward and reverse searches and integrate with nvim and vscode"
+/// Tells the editor to go to the source of a place clicked in the preview.
 enum ReverseSearch {}
 impl notification::Notification for ReverseSearch {
     type Params = Value;

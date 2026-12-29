@@ -1,4 +1,3 @@
-// 🧑 "a custom markdown preview thing built into my new Vim setup. That would have all the goodies that we talked about."
 //! `mdlp`: Markdown live preview language server with a browser viewer; see `docs/mdlp.md`.
 //! One actor (`Server`) owns all state; stdin and HTTP connections send it `Msg`s.
 mod http;
@@ -20,7 +19,7 @@ use std::{
 
 /// How often shown files that are not open in the editor are checked for changes.
 const POLL: Duration = Duration::from_millis(500);
-// 🧑 "Pretty much all our CLI should specify how much resource they take, mainly the significant ones."
+// `--help` states the main resources used.
 const USAGE: &str = "mdlp: Markdown live preview in the browser, in sync with the editor
 
 usage:

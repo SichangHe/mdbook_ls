@@ -135,7 +135,7 @@ function plainTagOf(element, slide) {
   return { name: element.localName, nth: same.indexOf(element), file, nthOfFile: same.filter((el) => fileOf(el) === file).indexOf(element) };
 }
 
-// 🧑 "I can drag elements in slide dev output. ... Give some sort of position"
+// Alt+drag moves an element on screen and copies its old and new position.
 addEventListener("pointerdown", (event) => {
   isDragged = false;
   const slide = event.target.closest?.("#slideshow [data-slidev-no]");

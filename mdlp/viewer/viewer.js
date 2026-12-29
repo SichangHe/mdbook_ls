@@ -197,7 +197,7 @@ document.addEventListener("click", (event) => {
   fetch("/_/click", { method: "POST", body: JSON.stringify({ doc, at }) });
 });
 
-// 🧑 "a popup preview of linked-to place like Sioyek does may also be nice"
+// Hovering over a link shows its target in a popup.
 let popupTimer = 0;
 function closePopup() {
   clearTimeout(popupTimer);
@@ -251,7 +251,7 @@ document.addEventListener("mouseover", (event) => {
   }, POPUP_DELAY_MS);
 });
 
-// 🧑 "We need a way to skip backwards"
+// `[` and `]` go back and forward.
 document.addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === "[" || event.key === "Backspace") history.back();

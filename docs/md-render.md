@@ -13,7 +13,7 @@ the website generator
         two prices no longer make a red KaTeX error
     - nor end at a `$` followed by a digit, or by a letter, `_`, `{` or `\`
         with a space before: `$5 and $10`, `$HOME or $PATH`; unlike in Pandoc,
-        `$a ⇒ $` stays a formula, since the human's notes have these
+        `$a ⇒ $` stays a formula
     - a TeX command inside, e.g.
         `\times`, marks a formula: it can end before a digit, as in
         `$\times$10`, and wrap onto a line that looks like a list item, as in

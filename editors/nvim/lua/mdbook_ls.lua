@@ -28,7 +28,7 @@ local function execute(command, arguments)
     end
 end
 
--- 🧑 "implement forward and reverse searches and integrate with nvim and vscode"
+--- Options: `cmd`, the server command; `address`, where the preview listens.
 function M.setup(opts)
     opts = opts or {}
     local address = opts.address or '127.0.0.1:33000'

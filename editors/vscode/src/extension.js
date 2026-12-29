@@ -3,7 +3,7 @@ const { LanguageClient } = require("vscode-languageclient/node");
 
 let client;
 
-// 🧑 "implement forward and reverse searches ... first make the vscode extension"
+// Preview commands, and search between editor and preview in both directions.
 async function activate(context) {
     const config = vscode.workspace.getConfiguration("mdbookLs");
     client = new LanguageClient("mdbookLs", "mdBook LS", {
