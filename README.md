@@ -21,7 +21,7 @@ In other editors, plain Markdown files can be previewed with
 
 ## `mdlp`: any Markdown file
 
-[![Neovim beside the browser: the preview updates while typing, follows the cursor, and a click jumps back to the text](https://github.com/SichangHe/mdbook_ls/releases/download/demo-videos/mdlp_demo.gif)](https://github.com/SichangHe/mdbook_ls/releases/download/demo-videos/mdlp_demo.mp4)
+<https://github.com/user-attachments/assets/1a6a635e-9327-4ee0-9f51-a5fc627b176b>
 
 The preview follows your cursor to the exact character, and
 clicking the preview moves the cursor there.
