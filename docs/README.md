@@ -13,13 +13,15 @@ how they work
     - [md_render](md-render.md): Markdown → HTML with source positions
 - mdBook preview
     - [asset rebuild](asset-rebuild.md): when
-        a changed file rebuilds the book
+        a changed file rebuilds the book; past problems of the watcher and
+        the server, read before changing them
     - [source search](source-search.md): jumps between editor and browser,
         LSP protocol
     - [Neovim client](../editors/nvim/design.md),
         [VS Code client](../editors/vscode/design.md)
 
 working on the code
-- [development](development.md): layout, tests, logs, formatting, ideas
+- [development](development.md): layout, tests, logs, formatting, ideas,
+    past problems of releases, tests and builds
 - [resource usage](../resource_usage.md): CPU, memory and disk of builds,
     tests and previews
