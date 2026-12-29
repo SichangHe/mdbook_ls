@@ -46,7 +46,8 @@ impl Previewer {
         self
     }
 
-    /// Send why the preview cannot start here and stay alive, instead of exiting with the error.
+    /// Send why the preview cannot start or build here.
+    /// Without this, being unable to start ends the actor with the error.
     pub fn with_start_errors(mut self, sender: mpsc::Sender<String>) -> Self {
         self.start_errors = Some(sender);
         self
@@ -88,6 +89,7 @@ impl Previewer {
             ),
         );
         rebuilder.publish = Some(publish);
+        rebuilder.errors = self.start_errors.clone();
         yield_now().await;
         let (handle, rebuilder_ref) =
             rebuilder.spawn_with_token(env.cancellation_token.child_token());

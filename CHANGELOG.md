@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.9](https://github.com/SichangHe/mdbook_ls/compare/mdbook_ls-v0.0.8...mdbook_ls-v0.0.9) - 2026-12-29
+
+### 🤖 Fixed
+
+- Show an error in the editor when the book cannot be built, e.g. `src/SUMMARY.md` is missing; opening the preview again retries.
+
 ## [0.0.8](https://github.com/SichangHe/mdbook_ls/compare/mdbook_ls-v0.0.7...mdbook_ls-v0.0.8) - 2026-12-29
 
 ### 🤖 Fixed

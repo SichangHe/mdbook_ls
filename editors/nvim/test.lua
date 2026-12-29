@@ -51,6 +51,12 @@ expect_error('Cannot listen on 127.0.0.1:33020')
 assert(n_opened() == 0, 'opened the browser at another program')
 other:close()
 vim.wait(100)
+
+local summary = root .. '/src/SUMMARY.md'
+vim.fn.rename(summary, summary .. '.away')
+expect_error('Cannot build the book')
+assert(n_opened() == 0, 'opened the browser without a book')
+vim.fn.rename(summary .. '.away', summary)
 vim.api.nvim_win_set_cursor(0, { 5, 0 })
 vim.cmd.MDBookLSForwardSearch()
 assert(vim.wait(15000, function() return n_opened() > 0 end), 'forward search did not open the browser')

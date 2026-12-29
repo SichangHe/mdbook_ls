@@ -9,6 +9,7 @@ pub struct Rebuilder {
     book_root: Arc<Path>,
     build_dir: Arc<Path>,
     pub(crate) publish: Option<watch::Sender<Option<Arc<TempDir>>>>,
+    pub(crate) errors: Option<mpsc::Sender<String>>,
     socket_address: SocketAddr,
     info_tx: mpsc::Sender<ServeInfo>,
     patch_registry_ref: ActorRef<PatchRegistry>,
@@ -52,6 +53,7 @@ impl Actor for Rebuilder {
                     self.book_root.clone(),
                     self.build_dir.clone(),
                     self.publish.clone(),
+                    self.errors.clone(),
                     reload,
                     env.ref_.clone(),
                 ));
@@ -174,10 +176,14 @@ impl Actor for Rebuilder {
             }
             RebuildInfo::OpenBrowser(path) => {
                 self.mutables.open_browser_at = Some(path);
+                self.retry_first_build(env).await;
                 self.maybe_open_browser();
             }
             RebuildInfo::ForwardSearch(location) => {
+                // Opens its own page if needed: replaces one still waiting for the first build.
+                self.mutables.open_browser_at = None;
                 self.mutables.pending_search = Some(location);
+                self.retry_first_build(env).await;
                 self.maybe_forward_search();
             }
         }
@@ -347,6 +353,16 @@ impl Rebuilder {
         }
     }
 
+    /// Nothing watches the book until it builds once, so the user asks again after fixing it.
+    async fn retry_first_build(&mut self, env: &ActorEnv<Self>) {
+        if self.mutables.summary_md == PathBuf::default() && !self.mutables.rebuilding {
+            env.ref_
+                .cast(RebuildInfo::Rebuild(true))
+                .await
+                .drop_result();
+        }
+    }
+
     fn maybe_open_browser(&mut self) {
         let m = &mut self.mutables;
         if m.summary_md != PathBuf::default() {
@@ -407,6 +423,7 @@ impl Rebuilder {
             book_root,
             build_dir,
             publish: None,
+            errors: None,
             socket_address,
             info_tx,
             patch_registry_ref,
@@ -479,6 +496,7 @@ async fn load_book(
     book_root: Arc<Path>,
     build_dir: Arc<Path>,
     publish: Option<watch::Sender<Option<Arc<TempDir>>>>,
+    errors: Option<mpsc::Sender<String>>,
     reload: bool,
     env: ActorRef<Rebuilder>,
 ) {
@@ -493,6 +511,10 @@ async fn load_book(
     .await
     {
         error!(?err, "loading and preprocessing the book.");
+        if let Some(errors) = errors {
+            let message = format!("Cannot build the book: {err:#}");
+            errors.send(message).await.drop_result();
+        }
         env.cast(RebuildInfo::RebuildFailed).await.drop_result();
     }
 }

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2](https://github.com/SichangHe/mdbook_ls/compare/mdbook_incremental_preview-v0.1.1...mdbook_incremental_preview-v0.1.2) - 2026-12-29
+
+### 🤖 Fixed
+
+- `Previewer::with_start_errors` also receives errors from building the book; opening the preview again retries a failed first build.
+
 ## [0.1.1](https://github.com/SichangHe/mdbook_ls/compare/mdbook_incremental_preview-v0.1.0...mdbook_incremental_preview-v0.1.1) - 2026-12-29
 
 ### 🤖 Fixed
