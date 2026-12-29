@@ -13,7 +13,8 @@ This repository has 3 programs. Pick one by what you write:
 | An [mdBook](https://rust-lang.github.io/mdBook/) | [`mdbook-ls`](#mdbook-ls-mdbook-projects) | Neovim, VS Code |
 | An mdBook, updating only when you save, without jumps | [`mdbook-incremental-preview`](#mdbook-incremental-preview-any-editor) | Any |
 
-All are built from source, so you need [Rust](https://rustup.rs).
+All are built from source, so you need [Rust](https://rustup.rs) and
+a few minutes; `mdlp` also needs `curl` and `tar`.
 The Neovim plugins need Neovim 0.11 or newer.
 In other editors, plain Markdown files can be previewed with
 [`mdlp` on its own](#mdlp-without-neovim).
@@ -27,8 +28,7 @@ clicking the preview moves the cursor there.
 It renders math with KaTeX, highlights code, and
 shows a link's target when you hover over it.
 
-With [lazy.nvim](https://github.com/folke/lazy.nvim)
-(building also needs `curl` and `tar`):
+With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
 {
@@ -67,8 +67,10 @@ cargo install --git https://github.com/SichangHe/mdbook_ls mdlp
 mdlp FILE.md
 ```
 
-The preview then updates when the file is saved.
-Set the environment variable `MDLP_PORT` to fix the port; slides use the next one.
+Open the address it prints; the preview updates when you save the file.
+Clicking the preview prints the place in the file as `FILE:LINE:COLUMN`.
+The port is random unless you set the environment variable `MDLP_PORT`;
+slides use the next one.
 
 ## `mdbook-ls`: mdBook projects
 
@@ -129,6 +131,7 @@ Open a chapter of a book, then:
 
 The preview is at `127.0.0.1:33000`; to change this, use
 `setup({ address = "127.0.0.1:PORT" })`.
+Each book you preview at the same time needs its own port.
 
 ### VS Code
 

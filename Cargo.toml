@@ -17,7 +17,7 @@ mdbook-driver = { package = "mdbook_driver_fork4ls", version = "0.5.4" }
 mdbook-html = { package = "mdbook_html_fork4ls", version = "0.5.4", default-features = false }
 mdbook-preprocessor = { package = "mdbook_preprocessor_fork4ls", version = "0.5.4" }
 mdbook-renderer = { package = "mdbook_renderer_fork4ls", version = "0.5.4" }
-mdbook_incremental_preview = { path = "mdbook_incremental_preview", version = "0.1" }
+mdbook_incremental_preview = { path = "mdbook_incremental_preview", version = "0.1.1" }
 notify = "8"
 notify-debouncer-mini = "0.6"
 opener = "0.7"
@@ -41,7 +41,7 @@ warp = { version = "0.3", default-features = false, features = ["websocket"] }
 
 [package]
 name = "mdbook_ls"
-version = "0.0.7"
+version = "0.0.8"
 edition.workspace = true
 description = "mdBook Language Server."
 license.workspace = true

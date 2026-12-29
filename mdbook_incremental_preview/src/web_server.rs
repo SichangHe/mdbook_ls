@@ -45,7 +45,8 @@ pub async fn serve_reloading(
             maybe_info = info_rx.recv() => Some(maybe_info),
         };
         match maybe_maybe_info {
-            None => {}
+            // Serving failed, e.g. the port was taken meanwhile: do not retry in a busy loop.
+            None => tokio::time::sleep(Duration::from_secs(1)).await,
             Some(None) => {
                 info!("Stopping server reloading because all info senders have been dropped.");
                 return;

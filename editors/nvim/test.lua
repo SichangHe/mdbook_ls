@@ -14,6 +14,29 @@ local function n_opened()
     return vim.fn.filereadable(opened) == 1 and #vim.fn.readfile(opened) or 0
 end
 local module = dofile('editors/nvim/lua/mdbook_ls.lua')
+local notified
+vim.notify = function(message) notified = message end
+local function expect_error(what)
+    notified = nil
+    vim.cmd.MDBookLSOpenPreview()
+    assert(vim.wait(5000, function() return (notified or vim.fn.execute('messages')):find(what, 1, true) ~= nil end),
+        ('no error with "%s", got: %s'):format(what, notified or vim.fn.execute('messages')))
+end
+module.setup({ cmd = { 'mdbook-ls-missing' } })
+vim.cmd.edit(vim.fn.fnameescape(path))
+vim.bo.filetype = 'markdown'
+expect_error('mdbook-ls-missing not found')
+
+module.setup({ cmd = { vim.fn.getcwd() .. '/target/debug/mdbook-ls' }, address = '127.0.0.1:33020' })
+vim.fn.writefile({ '# Notes' }, root .. '/../mdbook-ls-notes.md')
+vim.cmd.edit(vim.fn.fnameescape(root .. '/../mdbook-ls-notes.md'))
+vim.bo.filetype = 'markdown'
+expect_error('not in an mdBook')
+vim.fn.delete(root .. '/../mdbook-ls-notes.md')
+
+local other = vim.uv.new_tcp()
+other:bind('127.0.0.1', 33020)
+other:listen(1, function() end)
 module.setup({
     cmd = { vim.fn.getcwd() .. '/target/debug/mdbook-ls' },
     address = '127.0.0.1:33020',
@@ -24,6 +47,10 @@ assert(vim.wait(10000, function()
     local clients = vim.lsp.get_clients({ bufnr = 0, name = 'mdbook_ls' })
     return #clients == 1 and clients[1].initialized
 end), 'language server did not attach')
+expect_error('Cannot listen on 127.0.0.1:33020')
+assert(n_opened() == 0, 'opened the browser at another program')
+other:close()
+vim.wait(100)
 vim.api.nvim_win_set_cursor(0, { 5, 0 })
 vim.cmd.MDBookLSForwardSearch()
 assert(vim.wait(15000, function() return n_opened() > 0 end), 'forward search did not open the browser')

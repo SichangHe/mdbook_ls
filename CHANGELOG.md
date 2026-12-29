@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.8](https://github.com/SichangHe/mdbook_ls/compare/mdbook_ls-v0.0.7...mdbook_ls-v0.0.8) - 2026-12-29
+
+### 🤖 Fixed
+
+- Show an error in the editor when the port is taken or the folder is not a book. A taken port used to show the other program's page and fill the log.
+- Neovim: say so when `mdbook-ls` is not installed or the file is not in a book, instead of doing nothing.
+
 ## [0.0.7](https://github.com/SichangHe/mdbook_ls/compare/mdbook_ls-v0.0.6...mdbook_ls-v0.0.7) - 2026-12-28
 
 ### 🤖 Changed

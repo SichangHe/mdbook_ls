@@ -17,6 +17,7 @@ pub struct Previewer {
     rebuilder: Option<(JoinHandle<ActorRunResult<Rebuilder>>, ActorRef<Rebuilder>)>,
     server: Option<JoinHandle<()>>,
     reverse_search: Option<mpsc::Sender<SearchLocation>>,
+    start_errors: Option<mpsc::Sender<String>>,
     forward_search: broadcast::Sender<String>,
 }
 
@@ -34,6 +35,7 @@ impl Previewer {
             rebuilder: None,
             server: None,
             reverse_search: None,
+            start_errors: None,
             forward_search: broadcast::channel(8).0,
         })
     }
@@ -42,6 +44,26 @@ impl Previewer {
     pub fn with_reverse_search(mut self, sender: mpsc::Sender<SearchLocation>) -> Self {
         self.reverse_search = Some(sender);
         self
+    }
+
+    /// Send why the preview cannot start here and stay alive, instead of exiting with the error.
+    pub fn with_start_errors(mut self, sender: mpsc::Sender<String>) -> Self {
+        self.start_errors = Some(sender);
+        self
+    }
+
+    /// Start, unless the user has to fix something first.
+    async fn try_start(&mut self, env: &ActorRef<Self>) -> Result<()> {
+        if let Err(err) = check_can_start(&self.book_root, self.socket_address) {
+            let Some(sender) = &self.start_errors else {
+                return Err(err);
+            };
+            error!(?err, "Cannot start the preview.");
+            sender.send(format!("{err:#}")).await.drop_result();
+            return Ok(());
+        }
+        self.start(env).await;
+        Ok(())
     }
 
     /// This function does not check if the actors and
@@ -126,6 +148,21 @@ impl Previewer {
     }
 }
 
+fn check_can_start(book_root: &Path, socket_address: SocketAddr) -> Result<()> {
+    if !book_root.join("book.toml").exists() && !book_root.join("src/SUMMARY.md").exists() {
+        bail!(
+            "No mdBook here: `{}` has no `book.toml`.",
+            book_root.display()
+        );
+    }
+    std::net::TcpListener::bind(socket_address).with_context(|| {
+        format!(
+            "Cannot listen on {socket_address}; is another preview using it? Choose another port"
+        )
+    })?;
+    Ok(())
+}
+
 impl Actor for Previewer {
     type Call = ();
     type Cast = PreviewInfo;
@@ -141,7 +178,7 @@ impl Actor for Previewer {
                 if self.rebuilder.is_none() {
                     _ = socket_address.map(|v| self.socket_address = v);
                     self.open_browser_at = None;
-                    self.start(&env.ref_).await;
+                    self.try_start(&env.ref_).await?;
                 }
                 if let Some((_, rebuilder)) = &self.rebuilder {
                     rebuilder
@@ -162,7 +199,7 @@ impl Actor for Previewer {
                 if self.rebuilder.is_some() {
                     info!("Restarting live patching.");
                     self.stop().await;
-                    self.start(&env.ref_).await;
+                    self.try_start(&env.ref_).await?;
                 }
             }
             PreviewInfo::OpenPreview {
@@ -180,7 +217,7 @@ impl Actor for Previewer {
                             ref_.cast(msg).await.drop_result();
                         }
                     }
-                    None => self.start(&env.ref_).await,
+                    None => self.try_start(&env.ref_).await?,
                 }
             }
             PreviewInfo::StopPreview => {
@@ -312,5 +349,23 @@ pub struct SearchLocation {
 impl Drop for Previewer {
     fn drop(&mut self) {
         self.maybe_stop_web_server();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refuses_a_taken_port_and_a_folder_without_a_book() {
+        let dir = tempdir().unwrap();
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = taken.local_addr().unwrap();
+        let why = |root: &Path| format!("{:#}", check_can_start(root, address).unwrap_err());
+        assert!(why(dir.path()).contains("No mdBook here"));
+        std::fs::write(dir.path().join("book.toml"), "").unwrap();
+        assert!(why(dir.path()).contains(&format!("Cannot listen on {address}")));
+        drop(taken);
+        check_can_start(dir.path(), address).unwrap();
     }
 }

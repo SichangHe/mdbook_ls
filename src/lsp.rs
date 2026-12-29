@@ -25,7 +25,16 @@ impl MDBookLS {
                 }
             }
         });
-        let live_patcher = live_patcher.with_reverse_search(reverse_tx);
+        let (error_tx, mut error_rx) = mpsc::channel::<String>(8);
+        let error_client = client.clone();
+        tokio::spawn(async move {
+            while let Some(message) = error_rx.recv().await {
+                error_client.show_message(MessageType::ERROR, message).await;
+            }
+        });
+        let live_patcher = live_patcher
+            .with_reverse_search(reverse_tx)
+            .with_start_errors(error_tx);
         let (tx, msg_receiver) = mpsc::channel(8);
         let (live_patcher_handle, live_patcher) =
             live_patcher.spawn_with_channel(tx.clone(), msg_receiver);

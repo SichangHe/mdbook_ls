@@ -1,7 +1,22 @@
 local M = {}
 
+--- Why no server runs for this buffer.
+local function why_not_running()
+    local cmd = vim.lsp.config.mdbook_ls.cmd
+    if type(cmd) == 'table' and vim.fn.executable(cmd[1]) == 0 then
+        return cmd[1] .. ' not found; install it, put it on PATH, or set cmd in setup()'
+    elseif not vim.fs.root(0, 'book.toml') then
+        return 'this file is not in an mdBook: no book.toml in its folder or above'
+    end
+    return 'the server is not running for this file; see :checkhealth vim.lsp'
+end
+
 local function execute(command, arguments)
-    for _, client in ipairs(vim.lsp.get_clients({ bufnr = 0, name = 'mdbook_ls' })) do
+    local clients = vim.lsp.get_clients({ bufnr = 0, name = 'mdbook_ls' })
+    if #clients == 0 then
+        vim.notify('mdbook-ls: ' .. why_not_running(), vim.log.levels.ERROR)
+    end
+    for _, client in ipairs(clients) do
         client:request('workspace/executeCommand', {
             command = command,
             arguments = arguments,
@@ -21,6 +36,7 @@ function M.setup(opts)
         cmd = opts.cmd or { 'mdbook-ls' },
         filetypes = { 'markdown' },
         root_markers = { 'book.toml' },
+        workspace_required = true,
         handlers = {
             ['mdbook/reverseSearch'] = function(err, params)
                 if err or not params then
