@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3](https://github.com/SichangHe/mdbook_ls/compare/mdbook_incremental_preview-v0.1.2...mdbook_incremental_preview-v0.1.3) - 2026-12-29
+
+### 🤖 Other
+
+- Clearer comments and more tests; no change in behavior.
+
 ## [0.1.2](https://github.com/SichangHe/mdbook_ls/compare/mdbook_incremental_preview-v0.1.1...mdbook_incremental_preview-v0.1.2) - 2026-12-29
 
 ### 🤖 Fixed
