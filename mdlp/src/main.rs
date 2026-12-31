@@ -50,7 +50,9 @@ struct Doc {
     text: String,
     /// The editor owns the text; the file on disk is ignored.
     is_open: bool,
-    modified: Option<SystemTime>,
+    /// Modification time and size of the file when read. Two writes within 1 tick of the file
+    /// system's clock have the same time.
+    modified: Option<(SystemTime, u64)>,
     blocks: Vec<Block>,
     is_stale: bool,
 }
@@ -486,7 +488,8 @@ impl Server {
 /// Reads the file if it changed since it was last read. A file that vanished keeps its last text:
 /// editors often replace files.
 fn read_if_changed(path: &Path, doc: &mut Doc) {
-    let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    let stamp = |m: std::fs::Metadata| Some((m.modified().ok()?, m.len()));
+    let modified = std::fs::metadata(path).ok().and_then(stamp);
     if modified.is_none() || modified == doc.modified {
         return;
     }
